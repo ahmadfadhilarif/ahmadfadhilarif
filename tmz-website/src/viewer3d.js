@@ -5,7 +5,7 @@
  * the garment is visible, shaped as if worn by an athletic body.
  *  - The garment is built from the product's own front/back artwork: the flat
  *    silhouette is inflated into a 3D shell, then shaped to a fit build (V-taper
- *    waist, chest and shoulder-blade contours, snug sleeves / legs). The artwork
+ *    waist, chest and shoulder-blade contours, even tube sleeves, slim legs). The artwork
  *    is wrapped on at up to 4096 px; the surface uses a fine, irregular knit /
  *    weave (normal, roughness and fibre maps tiled at thread scale) with sheen.
  *    The fabric is smooth: no wrinkles.
@@ -384,7 +384,7 @@
    * -> multiplier for the shell height (chest, shoulder blades, biceps, glutes, calves).
    * Works in the artwork's flat coordinates; UVs are untouched, so the print follows.
    */
-  function bodyShape(meta, female) {
+  function bodyShape(meta, female, G) {
     if (meta.type === 'bottom') return legShape(meta, female);
     var s = (300 - meta.aL[0]) / 106, nL = meta.nL, sL = meta.sL, aL = meta.aL, hL = meta.hL;
     var yA = aL[1], yH = meta.hemY, H = yH - yA;
@@ -393,48 +393,78 @@
       if (y <= yA) return lerp(sL[0], aL[0], (y - sL[1]) / Math.max(1, yA - sL[1]));
       return lerp(aL[0], hL[0], clamp((y - yA) / Math.max(1, hL[1] - yA), 0, 1));
     }
-    var taper = female
-      ? [[yA - 30 * s, 0.97], [yA + 0.15 * H, 0.92], [yA + 0.55 * H, 0.79], [yH, 0.93]]
-      : [[yA, 1], [yA + 0.3 * H, 0.93], [yA + 0.62 * H, 0.85], [yH, 0.88]];
     var sl = null;
     if (meta.sleeve) {
       var A0 = mid(meta.sleeve.top[0], meta.sleeve.bot[0]), A1 = mid(meta.sleeve.top[1], meta.sleeve.bot[1]);
-      var dir = norm(sub(A1, A0)), B0 = meta.sleeve.bot[0], B1 = meta.sleeve.bot[1], L_ = len(sub(A1, A0));
-      var long = L_ > 200, ang = Math.atan2(-dir[0], dir[1]);
-      sl = { A0: A0, dir: dir, n: [dir[1], -dir[0]], L: L_,
+      var dir = norm(sub(A1, A0)), B0 = meta.sleeve.bot[0], B1 = meta.sleeve.bot[1];
+      sl = { A0: A0, dir: dir, n: [dir[1], -dir[0]], L: len(sub(A1, A0)),
         w0: len(sub(meta.sleeve.top[0], meta.sleeve.bot[0])) / 2, w1: len(sub(meta.sleeve.top[1], meta.sleeve.bot[1])) / 2,
-        B0: B0, bd: norm(sub(B1, B0)),
-        snug: long ? 0.3 : 0.17, // slimmer long sleeves
-        flare: long ? 0.26 : 0.22, fs: long ? 0.86 : 0.7, // wider cuff opening, right at the end of the sleeve
-        // long sleeves hang straight down in the flat drawing: turn them out like a jersey sleeve (about 30 degrees)
-        turn: long ? Math.max(0, (30 * Math.PI) / 180 - ang) : 0,
-        pivot: [lerp(meta.sL[0], meta.aL[0], 0.32) + 4 * s, lerp(meta.sL[1], meta.aL[1], 0.32)] };
+        B0: B0, bd: norm(sub(B1, B0)) };
+    }
+    // jackets / windbreakers / long sleeves keep the straight body of their 2D drawing
+    var outer = sl && sl.L > 200;
+    var taper = outer
+      ? (female ? [[yA, 0.99], [yA + 0.55 * H, 0.93], [yH, 0.97]] : [[yA, 1], [yA + 0.6 * H, 0.97], [yH, 0.98]])
+      : female
+        ? [[yA - 30 * s, 0.97], [yA + 0.15 * H, 0.92], [yA + 0.55 * H, 0.79], [yH, 0.93]]
+        : [[yA, 1], [yA + 0.3 * H, 0.93], [yA + 0.62 * H, 0.85], [yH, 0.88]];
+
+    /*
+     * Sleeves are straight tubes with the girth of the (enlarged) cuff all the way up, blending
+     * into the armhole at the top. The sleeve's real cross-section is measured from the artwork
+     * along its axis, so curved or tapered sleeve drawings still become an even tube.
+     */
+    var sec = null, Wc = 0, Tb = 0.3;
+    if (sl && G) {
+      var at = sampler(G), NT = 40, rows = [];
+      for (var q = 0; q <= NT; q++) {
+        var tt = 0.02 + (q / NT) * 0.95, c = add(sl.A0, sl.dir, tt * sl.L);
+        var scan = function (sg) { for (var d = 0; d < 3 * sl.w0; d += 0.5) { var p = add(c, sl.n, sg * d); if (at(G.cov, p[0], p[1]) < 0.5) return sg * d; } return NaN; };
+        rows.push([tt, scan(-1), scan(1)]);
+      }
+      // gaps (where the sleeve runs into the body near the armhole) fall back to the armhole width
+      [1, 2].forEach(function (k) {
+        var first = -1;
+        for (var q = 0; q < rows.length; q++) if (!isNaN(rows[q][k])) { first = q; break; }
+        var edge0 = (k === 1 ? -1 : 1) * sl.w0;
+        for (q = 0; q < rows.length; q++) {
+          if (!isNaN(rows[q][k])) continue;
+          if (first < 0 || q < first) rows[q][k] = first < 0 ? edge0 : lerp(edge0, rows[first][k], rows[q][0] / rows[first][0]);
+          else rows[q][k] = rows[q - 1][k];
+        }
+      });
+      for (q = 1; q < rows.length - 1; q++) { rows[q][1] = (rows[q - 1][1] + rows[q][1] * 2 + rows[q + 1][1]) / 4; rows[q][2] = (rows[q - 1][2] + rows[q][2] * 2 + rows[q + 1][2]) / 4; }
+      rows.forEach(function (r) { var cc = add(add(sl.A0, sl.dir, r[0] * sl.L), sl.n, (r[1] + r[2]) / 2); r.push(Math.max(4, at(G.h, cc[0], cc[1]))); });
+      sec = function (t) {
+        if (t <= rows[0][0]) return rows[0];
+        for (var q = 1; q < rows.length; q++) if (t <= rows[q][0]) { var a = rows[q - 1], b = rows[q], u = (t - a[0]) / (b[0] - a[0]); return [t, lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3], b[3], u)]; }
+        return rows[rows.length - 1];
+      };
+      var cf = sec(0.97);
+      Wc = ((cf[2] - cf[1]) / 2) * 1.22; // cuff opening (enlarged) = the girth of the whole sleeve
+      Tb = clamp(60 / sl.L, 0.2, 0.35);  // blend into the armhole over about 60 units
     }
     function sleeveCoords(x, y) { // left-side sleeve coordinates for a point (mirrored for the right)
       if (!sl) return null;
       var px = x < 300 ? x : 600 - x, rel = [px - sl.A0[0], y - sl.A0[1]];
       var t = dot(rel, sl.dir) / sl.L, sp = dot(rel, sl.n), hw = lerp(sl.w0, sl.w1, clamp(t, 0, 1)) * 0.9;
+      if (sec) { var r = sec(t); hw = Math.max(hw, (r[2] - r[1]) / 2); }
       // below the armpit, only points on the sleeve's side of its inner seam belong to the sleeve
       var di = (sl.bd[0] * (y - sl.B0[1]) - sl.bd[1] * (px - sl.B0[0]));
       var own = lerp(1, smooth(-14, -2, di), smooth(aL[1] - 20, aL[1] + 10, y));
       var w = smooth(-0.04, 0.14, t) * (1 - smooth(1.15, 1.5, Math.abs(sp) / Math.max(hw, 1))) * own;
-      var wr = smooth(-0.15, 0.45, t) * (1 - smooth(1.15, 1.5, Math.abs(sp) / Math.max(hw, 1))) * own;
-      return { t: t, sp: sp, w: w, wr: wr, px: px };
+      return { t: t, sp: sp, w: w, px: px };
     }
     var fArm = curve(taper, yA); // sleeves follow the shoulders, not the waist taper
     function warp(x, y) {
       var sc = sleeveCoords(x, y), X = x, ws = 0;
-      if (sc && (sc.w > 0 || sc.wr > 0)) {
-        ws = Math.max(sc.w, sc.wr);
-        // snug along the arm, opening out to the full width (and a little more) at the cuff
-        var k = (1 - sl.snug * sc.w * (1 - smooth(0.55, 0.92, sc.t))) * (1 + sl.flare * sc.w * smooth(sl.fs, 1.0, sc.t));
-        var lx = sl.A0[0] + sl.dir[0] * sc.t * sl.L + sl.n[0] * sc.sp * k;
-        var ly = sl.A0[1] + sl.dir[1] * sc.t * sl.L + sl.n[1] * sc.sp * k;
-        if (sl.turn) {
-          var a = sl.turn * sc.wr, ca = Math.cos(a), sa = Math.sin(a), rx = lx - sl.pivot[0], ry = ly - sl.pivot[1];
-          lx = sl.pivot[0] + ca * rx - sa * ry; ly = sl.pivot[1] + sa * rx + ca * ry;
-        }
-        X = x < 300 ? lx : 600 - lx; y = ly;
+      if (sc && sc.w > 0 && sec) {
+        ws = sc.w;
+        var r = sec(sc.t), half = Math.max(1, (r[2] - r[1]) / 2), cen = (r[2] + r[1]) / 2;
+        var sp = lerp(sc.sp, ((sc.sp - cen) * Wc) / half, smooth(0, Tb, sc.t) * sc.w);
+        var lx = sl.A0[0] + sl.dir[0] * sc.t * sl.L + sl.n[0] * sp;
+        y = sl.A0[1] + sl.dir[1] * sc.t * sl.L + sl.n[1] * sp;
+        X = x < 300 ? lx : 600 - lx;
       }
       var f = lerp(y <= yA ? taper[0][1] : curve(taper, y), fArm, ws);
       var e = 300 - edge(y), dx = X - 300;
@@ -451,13 +481,13 @@
       var f = y <= yA ? taper[0][1] : curve(taper, y);
       var m = Math.pow(f, 0.6);
       if (side > 0) {
-        if (female) { // fuller bust: rounded on top, a clear underline, a soft cleavage
-          var yb = yA + 14 * s, vb = y < yb ? g1(y - yb, 30 * s) : g1(y - yb, 15 * s);
-          m *= 1 + 0.46 * g1(au - 0.4, 0.2) * vb - 0.06 * g1(u, 0.06) * vb - 0.05 * g1(y - (yA + 0.5 * H), 0.2 * H) * g1(u, 0.6);
-        } else { // defined pecs: full upper chest, a crisp lower pec line, sternum groove
-          var yc = yA - 14 * s, vp = y < yc ? g1(y - yc, 42 * s) : g1(y - yc, 14 * s);
-          m *= 1 + 0.3 * g1(au - 0.42, 0.25) * vp - 0.08 * g1(u, 0.07) * vp
-                 - 0.07 * g1(y - (yA + 0.45 * H), 0.25 * H) * g1(u, 0.7);
+        if (female) { // bust: rounded on top, a soft underline
+          var yb = yA + 14 * s, vb = y < yb ? g1(y - yb, 30 * s) : g1(y - yb, 19 * s);
+          m *= 1 + 0.34 * g1(au - 0.4, 0.2) * vb - 0.04 * g1(u, 0.06) * vb - 0.05 * g1(y - (yA + 0.5 * H), 0.2 * H) * g1(u, 0.6);
+        } else { // chest: full upper chest, a gentle lower pec line
+          var yc = yA - 14 * s, vp = y < yc ? g1(y - yc, 42 * s) : g1(y - yc, 19 * s);
+          m *= 1 + 0.2 * g1(au - 0.42, 0.25) * vp - 0.05 * g1(u, 0.07) * vp
+                 - 0.06 * g1(y - (yA + 0.45 * H), 0.25 * H) * g1(u, 0.7);
         }
       } else {
         m *= 1 + (female ? 0.06 : 0.11) * g1(au - 0.42, 0.24) * g1(y - (yA - 14 * s), 40 * s)
@@ -465,9 +495,8 @@
                - (female ? 0.07 : 0.04) * g1(y - (yA + 0.58 * H), 0.2 * H);
       }
       m *= lerp(1, 0.38, hoodAt(x, y));
-      var t = sc ? sc.t : 0, cuff = sl ? smooth(sl.fs, 1.0, t) : 0;
-      var mSleeve = (sl && sl.L > 200 ? 0.8 : 0.86) * (1 + (side > 0 ? 0.14 : 0.1) * g1(t - 0.33, 0.16));
-      mSleeve = lerp(mSleeve, 1, smooth(0.6, 1.0, t)) * (1 + (sl ? sl.flare : 0) * cuff);
+      var mSleeve = 0.86;
+      if (sc && sec) { var r = sec(sc.t); mSleeve = lerp(0.86, (0.94 * Wc) / r[3], smooth(0, Tb, sc.t)); } // an even, round tube
       return wt * m + ws * mSleeve;
     }
     return { warp: warp, depth: depth, zoff: zoff };
@@ -1216,7 +1245,7 @@
     var A = st.assets, meta = A.meta, female = st.gender === 'female', M = A.mats, G = A.G;
     disposeModel();
     model = new T.Group();
-    var shape = bodyShape(meta, female);
+    var shape = bodyShape(meta, female, G);
     var front = panelGeometry(G, shape, 1, A.LM.front), back = panelGeometry(G, shape, -1, A.LM.back);
     var gf = geom(front), gb = geom(back);
     [[gf, front.seamV], [gb, back.seamV]].forEach(function (pr) { // smooth light across the seam

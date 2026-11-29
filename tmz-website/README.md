@@ -92,12 +92,13 @@ opens a popup showing the garment as if worn, "ghost mannequin" style, with no m
 * **Tops** show the upper-body garment; **pants** show the waist down. The neck, hem, cuffs,
   armholes and waist are real openings. The inside is black fabric, with the collar band (or
   waistband) continuing on the inside and the TMZ logo printed top-centre on the inside back.
-* The garment is shaped for a **very fit build**: a V-taper waist, a defined chest (pecs on the
-  male fit, a fuller bust on the female fit), shoulder blades and snug sleeves. Sleeves open to
-  a wide cuff. Jackets, windbreakers and long sleeves share the jersey's shape, with the sleeves
-  angled out like a jersey's and the hood lying back behind the neck. Pants have a trim
-  athletic fit: slim legs tapering to the ankle, neat hips and a flat front. The **Male fit /
-  Female fit** switch changes the body shape, and the choice is remembered.
+* The garment is shaped for a **very fit build**: a V-taper waist on jerseys, a subtle chest and
+  shoulder blades. Every sleeve is an even tube with the girth of its (wide) cuff opening all
+  the way up, blending into the armhole at the shoulder. Jackets, windbreakers and long sleeves
+  follow their 2D drawing: sleeves hang at the drawn angle, the body is straight, and the hood
+  keeps its drawn outline but lies back behind the neck. Pants have a trim athletic fit: slim
+  legs tapering to the ankle, neat hips and a flat front. The **Male fit / Female fit** switch
+  changes the body shape, and the choice is remembered.
 * **Fabric:** the artwork is wrapped on at up to 4096 px. On top of it sits a thread-scale knit or
   weave for each fabric (irregular yarns, fibre fuzz, glossier yarn tops, subtle colour
   mottling), with velvety sheen, studio lighting and soft self-shadows. It stays crisp at 3×.
