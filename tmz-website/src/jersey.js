@@ -118,7 +118,7 @@ const CUTS = {
       chest: { x: 236, y: 168, w: 34 }, nape: { x: 300, y: 138, w: 38 }, centre: { x: 300, y: 300 },
       backNum: { y: 300, size: 120 },
       bbox: [80, 90, 440, 430],
-      meta: { type: 'top', nL, sL, aL, hL, hemY: hL[1] + 7, sleeve: { top: [sL, stL], bot: [aL, sbL] } },
+      meta: { type: 'top', nL, sL, aL, hL, sideCtl: [186, 352], hemY: hL[1] + 7, sleeve: { top: [sL, stL], bot: [aL, sbL] } },
     };
   },
   // long sleeves hanging down (jackets, windbreakers, e-sport long sleeve)
@@ -147,7 +147,7 @@ const CUTS = {
       chest: { x: 238, y: 168, w: 34 }, nape: { x: 300, y: 136, w: 38 }, centre: { x: 300, y: 300 },
       backNum: { y: 300, size: 120 },
       bbox: [70, 90, 460, 430],
-      meta: { type: 'top', nL, sL, aL, hL, hemY: hL[1] + 6, sleeve: { top: [sL, cO], bot: [aL, cI] } },
+      meta: { type: 'top', nL, sL, aL, hL, sideCtl: [190, 360], hemY: hL[1] + 6, sleeve: { top: [sL, cO], bot: [aL, cI] } },
     };
   },
   // oversized long sleeve, arms spread (motorsport collection)
@@ -169,7 +169,7 @@ const CUTS = {
       chest: { x: 300, y: 222, w: 30 }, nape: { x: 300, y: 204, w: 32 }, centre: { x: 300, y: 310 },
       backNum: { y: 330, size: 90 },
       bbox: [30, 170, 540, 290],
-      meta: { type: 'top', nL, sL, aL, hL, hemY: hL[1] + 4, sleeve: { top: [sL, cT], bot: [aL, cB] } },
+      meta: { type: 'top', nL, sL, aL, hL, sideCtl: [214, 360], hemY: hL[1] + 4, sleeve: { top: [sL, cT], bot: [aL, cB] } },
     };
   },
   // sleeveless (basketball / running singlet / training bib)
@@ -188,7 +188,7 @@ const CUTS = {
       chest: { x: 246, y: 196, w: 32 }, nape: { x: 300, y: 130, w: 34 }, centre: { x: 300, y: 320 },
       backNum: { y: 320, size: 130 },
       bbox: [160, 90, 280, 430],
-      meta: { type: 'top', nL, sL, aL, hL, hemY: hL[1] + 7, sleeve: null, armCtl: [214, 214] },
+      meta: { type: 'top', nL, sL, aL, hL, sideCtl: [172, 370], hemY: hL[1] + 7, sleeve: null, armCtl: [214, 214] },
     };
   },
 };
@@ -524,8 +524,9 @@ function logoUse(id, cx, cy, w, fill, extra = '') {
   const s = w / LVW, h = LVH * s;
   return `<use href="#${id}lg" transform="translate(${r(cx - w / 2 - LVX * s)} ${r(cy - h / 2 - LVY * s)}) scale(${s.toFixed(5)})" fill="${fill}"${extra}/>`;
 }
-// raised heat-transfer print: soft shadow under the logo
-const raisedLogo = (id, cx, cy, w, fill) => logoUse(id, cx + 0.55, cy + 0.7, w, '#000', ' fill-opacity=".32"') + logoUse(id, cx, cy, w, fill);
+// raised heat-transfer print: soft shadow under the logo (the 3D viewer drops the shadow and
+// raises the mark itself, data-l="g")
+const raisedLogo = (id, cx, cy, w, fill) => logoUse(id, cx + 0.55, cy + 0.7, w, '#000', ' class="lsh" fill-opacity=".32"') + logoUse(id, cx, cy, w, fill, ' data-l="g"');
 
 // ---------------------------------------------------------------- render
 /**
@@ -567,23 +568,27 @@ function render(spec, view = 'front') {
   // hood behind (windbreaker)
   if (nk.hood) {
     const hb = `M${g.nL[0] - 30} ${g.nL[1] + 10}Q${g.nL[0] - 40} ${g.nL[1] - 70} 300 ${g.nL[1] - 78}Q${X(g.nL[0] - 40)} ${g.nL[1] - 70} ${X(g.nL[0] - 30)} ${g.nL[1] + 10}Z`;
-    parts.push(`<path d="${hb}" fill="${shade(c.sleeve || c.base, view === 'front' ? -0.12 : 0)}" stroke="${outlineCol}" stroke-width="1.2"/>`);
-    if (view === 'front') parts.push(`<path d="M${g.nL[0] - 12} ${g.nL[1] + 6}Q300 ${g.nL[1] - 40} ${X(g.nL[0] - 12)} ${g.nL[1] + 6}" fill="${shade(c.base, -0.5)}"/>`);
+    // class "hd": the 3D viewer builds a real hood instead of inflating this outline
+    parts.push(`<path class="hd" d="${hb}" fill="${shade(c.sleeve || c.base, view === 'front' ? -0.12 : 0)}" stroke="${outlineCol}" stroke-width="1.2"/>`);
+    if (view === 'front') parts.push(`<path class="hd" d="M${g.nL[0] - 12} ${g.nL[1] + 6}Q300 ${g.nL[1] - 40} ${X(g.nL[0] - 12)} ${g.nL[1] + 6}" fill="${shade(c.base, -0.5)}"/>`);
   }
 
   // garment body
   const art = [];
   art.push(`<rect width="600" height="600" fill="${c.base}"/>`);
+  // the back is seen from behind, so its print is the mirror image: the pattern then runs on
+  // unbroken round the side seams (front and back meet with the same artwork)
+  const mir = view === 'back' ? ' transform="translate(600 0) scale(-1 1)"' : '';
   if (spec.pattern && P[spec.pattern]) {
     const ctx = { id, rand, c, defs };
-    art.push(`<g>${P[spec.pattern](ctx)}</g>`);
+    art.push(`<g${mir}>${P[spec.pattern](ctx)}</g>`);
   }
   if (c.side) g.sides.forEach((d) => art.push(`<path d="${d}" fill="${c.side}"/>`));
   if (c.sleeve) {
     g.sleeves.forEach((d) => art.push(`<path d="${d}" fill="${c.sleeve}"/>`));
     if (spec.sleevePattern && P[spec.sleevePattern]) {
       defs.push(`<clipPath id="${id}sl">${g.sleeves.map((d) => `<path d="${d}"/>`).join('')}</clipPath>`);
-      art.push(`<g clip-path="url(#${id}sl)">${P[spec.sleevePattern]({ id: id + 's', rand, c: { ...c, base: c.sleeve }, defs })}</g>`);
+      art.push(`<g clip-path="url(#${id}sl)"><g${mir}>${P[spec.sleevePattern]({ id: id + 's', rand, c: { ...c, base: c.sleeve }, defs })}</g></g>`);
     }
   }
   if (spec.yoke) {
@@ -609,7 +614,7 @@ function render(spec, view = 'front') {
     art.push(`<rect y="${t0}" width="600" height="${hemC - t0 + 6}" fill="url(#${id}mg)" mask="url(#${id}mgm)"/>`);
   }
   // fabric weave
-  art.push(`<rect width="600" height="620" fill="url(#${id}fb)"/>`);
+  art.push(`<rect class="kn" width="600" height="620" fill="url(#${id}fb)"${mir}/>`);
   // fabric shading: soft vertical highlight + edges
   defs.push(`<linearGradient id="${id}sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset=".3" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".07"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>`);
   defs.push(`<linearGradient id="${id}sv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".06"/><stop offset=".8" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>`);
@@ -664,7 +669,7 @@ function render(spec, view = 'front') {
       const zEnd = spec.halfZip ? 240 : g.hemY - 10;
       parts.push(`<path data-l="t" d="M300 ${nk.vy + 6}V${zEnd}" stroke="${shade(c.trim, -0.3)}" stroke-width="5"/><path d="M300 ${nk.vy + 6}V${zEnd}" stroke="#cfcfcf" stroke-width="1.6" stroke-dasharray="2 2"/><rect class="zp" x="295" y="${nk.vy + 10}" width="10" height="18" rx="2" fill="#bdbdbd" stroke="#666" stroke-width=".8"/>`);
       if (nk.hood) parts.push(`<path class="ds" d="M286 ${nk.vy + 6}q-6 40 -2 70M314 ${nk.vy + 6}q6 40 2 70" stroke="${c.p2 || '#fff'}" stroke-width="2.5" fill="none"/><circle class="dt" cx="284" cy="${nk.vy + 78}" r="3.5" fill="${c.p2 || '#fff'}"/><circle class="dt" cx="316" cy="${nk.vy + 78}" r="3.5" fill="${c.p2 || '#fff'}"/>`);
-      if (spec.pocket) parts.push(`<path data-l="k" d="M228 400L372 400L392 470L208 470Z" fill="#000" fill-opacity=".035" stroke="${outlineCol}" stroke-width="1.6"/><path d="M228 400L208 470M372 400L392 470" stroke="${shade(c.base, -0.3)}" stroke-width="4"/>`);
+      if (spec.pocket) parts.push(`<path data-l="k" d="M228 400L372 400L392 470L208 470Z" fill="#000" fill-opacity=".035" stroke="${outlineCol}" stroke-width="1.6"/><path class="po" d="M228 400L208 470M372 400L392 470" stroke="${shade(c.base, -0.3)}" stroke-width="4"/>`);
     }
   }
 
@@ -710,7 +715,7 @@ function renderPants(spec, view = 'front') {
   defs.push(`<clipPath id="${id}k"><path d="${g.shape}"/></clipPath>`, logoDef(id), fabricDefs(id, spec.fabric || 'MICROTEX'));
   const tone = isDark(c.base) ? '#ffffff' : '#111111';
   const art = [`<rect width="600" height="600" fill="${c.base}"/><rect y="600" width="600" height="20" fill="${c.base}"/>`];
-  if (spec.pattern && P[spec.pattern]) art.push(`<g>${P[spec.pattern]({ id, rand, c, defs })}</g>`);
+  if (spec.pattern && P[spec.pattern]) art.push(`<g${view === 'back' ? ' transform="translate(600 0) scale(-1 1)"' : ''}>${P[spec.pattern]({ id, rand, c, defs })}</g>`);
   // side panels / stripes along the outer seams
   if (spec.stripe !== false) {
     const col = c.side || c.p2 || c.trim;
@@ -722,10 +727,10 @@ function renderPants(spec, view = 'front') {
   art.push(`<path data-l="u" d="M206 554L276 554L278 572L204 572Z" fill="${c.trim}"/><path data-l="u" d="M324 554L394 554L396 572L322 572Z" fill="${c.trim}"/>`);
   art.push(rib('M196 102H404', 32), rib('M205 563L277 563', 18), rib('M323 563L395 563', 18));
   if (view === 'back') art.push(`<path d="M196 94H404M196 101H404M196 108H404" stroke="${shade(c.trim, -0.25)}" stroke-width="1.2"/>`);
-  art.push(`<rect width="600" height="620" fill="url(#${id}fb)"/>`);
+  art.push(`<rect class="kn" width="600" height="620" fill="url(#${id}fb)"${view === 'back' ? ' transform="translate(600 0) scale(-1 1)"' : ''}/>`);
   // stitching: waistband, cuffs, stripe edges
   art.push(stitch('M197 121H403'), stitch('M206 551L276 551'), stitch('M324 551L394 551'));
-  if (spec.stripe !== false) art.push(stitch('M206 118Q206 380 230 554'), stitch('M394 118Q394 380 370 554'), stitch('M187 120Q186 380 212 554', 0.6), stitch('M413 120Q414 380 388 554', 0.6));
+  if (spec.stripe !== false) art.push(stitch('M206 118Q206 380 230 554'), stitch('M394 118Q394 380 370 554'), `<g class="ss">${stitch('M187 120Q186 380 212 554', 0.6)}${stitch('M413 120Q414 380 388 554', 0.6)}</g>`);
   // shading: per-leg roundness, crotch shadow
   defs.push(`<linearGradient id="${id}sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset=".16" stop-color="#000" stop-opacity="0"/><stop offset=".28" stop-color="#fff" stop-opacity=".07"/><stop offset=".42" stop-color="#000" stop-opacity=".02"/><stop offset=".5" stop-color="#000" stop-opacity=".16"/><stop offset=".58" stop-color="#000" stop-opacity=".02"/><stop offset=".72" stop-color="#fff" stop-opacity=".07"/><stop offset=".84" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>`);
   defs.push(`<radialGradient id="${id}cr" cx="300" cy="300" r="70" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`);

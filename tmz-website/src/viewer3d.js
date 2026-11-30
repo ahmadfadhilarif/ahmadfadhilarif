@@ -5,16 +5,18 @@
  * the garment is visible, shaped as if worn by an athletic body.
  *  - The garment is built from the product's own front/back artwork: the flat
  *    silhouette is inflated into a 3D shell, then shaped to a fit build (V-taper
- *    waist, chest and shoulder-blade contours, even tube sleeves, slim legs). The artwork
+ *    jerseys with a subtle chest, even tube sleeves, slim legs; jackets and
+ *    windbreakers keep a smooth, straight body with no chest contours). The artwork
  *    is wrapped on at up to 4096 px; the surface uses a fine, irregular knit /
  *    weave (normal, roughness and fibre maps tiled at thread scale) with sheen.
  *    The fabric is smooth: no wrinkles.
- *  - Front and back panels meet on the real outline of the artwork, closed by a
- *    thin seam in the local fabric colour, so there are no gaps; open edges get
- *    a rolled hem.
- *  - Collars, plackets, zip collars, zip tape, pockets and waistbands are separate
- *    raised layers with real thickness; buttons, zip teeth and puller, cords,
- *    aglets and eyelets are modelled as 3D hardware.
+ *  - Front and back panels share one outline and meet edge to edge with matching
+ *    surface direction, so the garment reads as one piece with no visible seam;
+ *    open edges get a rolled hem.
+ *  - Collars, plackets, zip collars, zip tape, pockets, waistbands and the logo are
+ *    separate raised layers with real thickness; buttons, zip teeth and puller,
+ *    cords, aglets and eyelets are modelled as 3D hardware. Kangaroo pockets have
+ *    open sides you can see into; windbreakers get a real hood with a dark lining.
  *  - Drag rotates freely about any axis (arcball), Shift-drag / two-finger twist
  *    rolls about the view axis, wheel / pinch zooms 1x-3x toward the pointer,
  *    right-drag / two-finger drag pans.
@@ -29,7 +31,7 @@
   var COARSE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   var GRID = COARSE ? 210 : 270; // garment mesh resolution (columns)
   // raised layers marked in the artwork with data-l: lift above the shirt in artwork units (1 unit ~ 1.2 mm)
-  var LAYER = { c: { lift: 2.4 }, f: { lift: 3.0 }, p: { lift: 1.7 }, z: { lift: 2.8 }, t: { lift: 1.2 }, k: { lift: 1.3 }, w: { lift: 2.0 }, u: { lift: 1.6 } };
+  var LAYER = { c: { lift: 2.4 }, f: { lift: 3.0 }, p: { lift: 1.7 }, z: { lift: 2.8 }, t: { lift: 1.2 }, k: { lift: 2.0 }, w: { lift: 2.0 }, u: { lift: 1.6 }, g: { lift: 0.75 } };
 
   // ------------------------------------------------------------------ helpers
   var promises = {};
@@ -119,10 +121,12 @@
       .then(function (r) { if (!r.ok) throw new Error('fetch'); return r.text(); })
       .then(function (src) {
         // 3D uses real lighting and real openings: drop the flat drawing's outline,
-        // baked shading, painted inside-of-neck and the back collar seen through it
-        // and the hardware modelled in 3D
-        var txt = src.replace(/<path class="ol"[^>]*\/>/g, '').replace(/<rect class="fs"[^>]*\/>/g, '')
-          .replace(/<(?:path|rect|circle) class="(?:zp|ds|dt|ag)"[^>]*\/>/g, '');
+        // baked shading, painted inside-of-neck and the back collar seen through it,
+        // the hardware and hood (modelled in 3D), the logo's painted drop shadow (the logo
+        // is raised for real), the printed knit (3D has its own weave, laid out to run on
+        // across the join) and stitching drawn on the side seams (the garment has no seams)
+        var txt = src.replace(/<path class="ol"[^>]*\/>/g, '').replace(/<rect class="(?:fs|kn)"[^>]*\/>/g, '').replace(/<g class="ss">[\s\S]*?<\/g>/g, '')
+          .replace(/<(?:path|rect|circle) class="(?:zp|ds|dt|ag|hd)"[^>]*\/>/g, '').replace(/<use\b[^>]*class="lsh"[^>]*\/>/g, '');
         if (mode === 'front') txt = txt.replace(/<g class="nk-in">[\s\S]*?<\/g>/, '').replace(/<path class="bt"[^>]*\/>/g, '');
         return svgCanvas(txt, W, H).then(function (c) { return { canvas: c, svg: src }; });
       })
@@ -189,25 +193,53 @@
   /*
    * Raised layers: every artwork element marked data-l="<type>" (collar band, polo collar,
    * placket, zip collar, zip tape, pocket, waistband, cuffs) is rasterised on its own into an
-   * alpha mask, per type. The 3D layer is cut from the shirt where its mask covers it.
+   * alpha mask, per type. The 3D layer is cut from the shirt where its mask covers it. Logos
+   * (data-l="g") get a fine mask of their own, just round the mark, so the letters stay crisp.
    */
   function layerMasks(svg, vb, cols) {
-    var by = {}, W = cols, H = Math.round((cols * vb[3]) / vb[2]);
+    var by = {}, jobs = [], W = cols, H = Math.round((cols * vb[3]) / vb[2]);
     (svg.match(/<(?:path|rect|circle)\b[^>]*\bdata-l="\w"[^>]*\/>/g) || []).forEach(function (e) { var t = e.match(/data-l="(\w)"/)[1]; (by[t] = by[t] || []).push(e); });
-    return Promise.all(Object.keys(by).map(function (t) {
-      var src = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + vb.join(' ') + '" width="' + W + '" height="' + H + '"><style>*{opacity:1!important;fill-opacity:1!important;stroke-opacity:1!important}</style>' + by[t].join('') + '</svg>';
-      return svgCanvas(src, W, H).then(function (c) {
-        var d = c.getContext('2d').getImageData(0, 0, W, H).data, a = new Float32Array(W * H);
+    Object.keys(by).forEach(function (t) { jobs.push({ t: t, vb: vb, W: W, H: H, body: by[t].join('') }); });
+    var def = (svg.match(/<path id="[^"]+lg"[^>]*\/>/) || [''])[0], LV = META._logo;
+    (svg.match(/<use\b[^>]*\bdata-l="g"[^>]*\/>/g) || []).forEach(function (e) {
+      var m = e.match(/translate\(([\d.-]+) ([\d.-]+)\) scale\(([\d.]+)\)/);
+      if (!m || !LV || !def) return;
+      var sc = +m[3], box = [+m[1] + LV[0] * sc - 1.5, +m[2] + LV[1] * sc - 1.5, LV[2] * sc + 3, LV[3] * sc + 3], px = 14;
+      jobs.push({ t: 'g', vb: box, W: Math.ceil(box[2] * px), H: Math.ceil(box[3] * px), defs: def, body: e });
+    });
+    return Promise.all(jobs.map(function (jb) {
+      var src = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + jb.vb.join(' ') + '" width="' + jb.W + '" height="' + jb.H + '"><style>*{opacity:1!important;fill-opacity:1!important;stroke-opacity:1!important}</style><defs>' + (jb.defs || '') + '</defs>' + jb.body + '</svg>';
+      return svgCanvas(src, jb.W, jb.H).then(function (c) {
+        var d = c.getContext('2d').getImageData(0, 0, jb.W, jb.H).data, a = new Float32Array(jb.W * jb.H);
         for (var i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
-        return { t: t, a: a };
+        return { t: jb.t, a: a, W: jb.W, H: jb.H, vb: jb.vb };
       });
-    })).then(function (list) { return { W: W, H: H, vb: vb, list: list }; });
+    })).then(function (list) { return { list: list, open: parseOpenings(svg) }; });
   }
-  function maskAt(M, a, x, y) { // bilinear, artwork coordinates
-    var fx = ((x - M.vb[0]) / M.vb[2]) * M.W - 0.5, fy = ((y - M.vb[1]) / M.vb[3]) * M.H - 0.5;
-    var i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
-    var g = function (ii, jj) { return ii < 0 || jj < 0 || ii >= M.W || jj >= M.H ? 0 : a[jj * M.W + ii]; };
+  function maskAt(L, x, y) { // bilinear, artwork coordinates
+    var fx = ((x - L.vb[0]) / L.vb[2]) * L.W - 0.5, fy = ((y - L.vb[1]) / L.vb[3]) * L.H - 0.5;
+    if (fx < -1 || fy < -1 || fx > L.W || fy > L.H) return 0;
+    var i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j, a = L.a;
+    var g = function (ii, jj) { return ii < 0 || jj < 0 || ii >= L.W || jj >= L.H ? 0 : a[jj * L.W + ii]; };
     return lerp(lerp(g(i, j), g(i + 1, j), tx), lerp(g(i, j + 1), g(i + 1, j + 1), tx), ty);
+  }
+  // pocket openings (class "po"): straight segments where the pocket is not sewn down
+  function parseOpenings(svg) {
+    var out = [], e = (svg.match(/<path class="po"[^>]*\/>/) || [''])[0], d = (e.match(/\sd="([^"]*)"/) || [])[1], m;
+    var re = /M([\d.-]+) ([\d.-]+)L([\d.-]+) ([\d.-]+)/g;
+    while (d && (m = re.exec(d))) out.push([[+m[1], +m[2]], [+m[3], +m[4]]]);
+    out.col = (e.match(/stroke="([^"]+)"/) || [])[1];
+    return out;
+  }
+  // distance from a point to the nearest pocket opening, and how far along it (0..1) the point lies
+  function openDist(O, x, y) {
+    var best = { d: 1e9, s: 0 };
+    for (var k = 0; k < O.length; k++) {
+      var a = O[k][0], ab = sub(O[k][1], a), t = clamp(dot([x - a[0], y - a[1]], ab) / (dot(ab, ab) || 1), 0, 1);
+      var d = Math.hypot(x - a[0] - ab[0] * t, y - a[1] - ab[1] * t);
+      if (d < best.d) best = { d: d, s: t };
+    }
+    return best;
   }
   // buttons, zip puller + tape, cords and their tips, eyelets: positions and colours from the artwork
   function parseHardware(svg) {
@@ -223,6 +255,8 @@
     });
     var zt = svg.match(/<path data-l="t" d="M([\d.]+) ([\d.]+)V([\d.]+)"/);
     if (zt) H.zt.push({ x: +zt[1], y0: +zt[2], y1: +zt[3] });
+    var hd = svg.match(/<path class="hd"[^>]*\sfill="(#[0-9a-fA-F]{6})"/);
+    if (hd) H.hood = hd[1];
     return H;
   }
 
@@ -308,6 +342,54 @@
     }
     for (i = 0; i < N; i++) if (d[i] >= INF) d[i] = GX;
 
+    // Near the outline the chamfer estimate ripples along slanted edges, which would show as a
+    // wavy line where front and back meet. There the distance is measured exactly, to the
+    // outline traced through the anti-aliased coverage, and the interior is propagated from it.
+    var BAND = 7, BS = 4, BX = Math.ceil(GX / BS), BY = Math.ceil(GY / BS), bucket = new Array(BX * BY), segs = [];
+    var ipt = function (i0, j0, v0, i1, j1, v1) { var t = (0.5 - v0) / ((v1 - v0) || 1e-6); return [i0 + (i1 - i0) * t, j0 + (j1 - j0) * t]; };
+    var addSeg = function (p, q, bx) { segs.push([p[0], p[1], q[0] - p[0], q[1] - p[1]]); (bucket[bx] = bucket[bx] || []).push(segs.length - 1); };
+    for (y = 0; y < GY - 1; y++) for (x = 0; x < GX - 1; x++) {
+      var A_ = y * GX + x, va = covA[A_], vb_ = covA[A_ + 1], vc = covA[A_ + GX], vd = covA[A_ + GX + 1];
+      var code = (va > 0.5 ? 8 : 0) | (vb_ > 0.5 ? 4 : 0) | (vd > 0.5 ? 2 : 0) | (vc > 0.5 ? 1 : 0);
+      if (code === 0 || code === 15) continue;
+      var Tp = ipt(x, y, va, x + 1, y, vb_), Rq = ipt(x + 1, y, vb_, x + 1, y + 1, vd), Bp = ipt(x, y + 1, vc, x + 1, y + 1, vd), Lp = ipt(x, y, va, x, y + 1, vc);
+      var bk = Math.floor(y / BS) * BX + Math.floor(x / BS);
+      if (code === 1 || code === 14) addSeg(Lp, Bp, bk); else if (code === 2 || code === 13) addSeg(Bp, Rq, bk);
+      else if (code === 3 || code === 12) addSeg(Lp, Rq, bk); else if (code === 4 || code === 11) addSeg(Tp, Rq, bk);
+      else if (code === 6 || code === 9) addSeg(Tp, Bp, bk); else if (code === 7 || code === 8) addSeg(Lp, Tp, bk);
+      else if (code === 5) { addSeg(Lp, Tp, bk); addSeg(Bp, Rq, bk); } else { addSeg(Tp, Rq, bk); addSeg(Lp, Bp, bk); }
+    }
+    var dx_ = new Float32Array(N);
+    for (i = 0; i < N; i++) {
+      dx_[i] = INF;
+      if (!aug[i] || d[i] > BAND + 2) continue;
+      var px = i % GX, py = (i - px) / GX, best = INF;
+      for (var by_ = Math.max(0, Math.floor((py - BAND) / BS)); by_ <= Math.min(BY - 1, Math.floor((py + BAND) / BS)); by_++) {
+        for (var bx_ = Math.max(0, Math.floor((px - BAND) / BS)); bx_ <= Math.min(BX - 1, Math.floor((px + BAND) / BS)); bx_++) {
+          var lst = bucket[by_ * BX + bx_]; if (!lst) continue;
+          for (var q = 0; q < lst.length; q++) {
+            var sg = segs[lst[q]], L2 = sg[2] * sg[2] + sg[3] * sg[3] || 1e-9, tt = clamp(((px - sg[0]) * sg[2] + (py - sg[1]) * sg[3]) / L2, 0, 1);
+            var dd = Math.hypot(px - sg[0] - sg[2] * tt, py - sg[1] - sg[3] * tt);
+            if (dd < best) best = dd;
+          }
+        }
+      }
+      if (best <= BAND + 1) dx_[i] = Math.max(0.02, best);
+    }
+    for (y = 0; y < GY; y++) for (x = 0; x < GX; x++) {
+      j = y * GX + x; if (!aug[j]) continue; v = dx_[j];
+      if (x > 0 && aug[j - 1]) v = Math.min(v, dx_[j - 1] + 1);
+      if (y > 0) { if (aug[j - GX]) v = Math.min(v, dx_[j - GX] + 1); if (x > 0 && aug[j - GX - 1]) v = Math.min(v, dx_[j - GX - 1] + S2); if (x < GX - 1 && aug[j - GX + 1]) v = Math.min(v, dx_[j - GX + 1] + S2); }
+      dx_[j] = v;
+    }
+    for (y = GY - 1; y >= 0; y--) for (x = GX - 1; x >= 0; x--) {
+      j = y * GX + x; if (!aug[j]) continue; v = dx_[j];
+      if (x < GX - 1 && aug[j + 1]) v = Math.min(v, dx_[j + 1] + 1);
+      if (y < GY - 1) { if (aug[j + GX]) v = Math.min(v, dx_[j + GX] + 1); if (x < GX - 1 && aug[j + GX + 1]) v = Math.min(v, dx_[j + GX + 1] + S2); if (x > 0 && aug[j + GX - 1]) v = Math.min(v, dx_[j + GX - 1] + S2); }
+      dx_[j] = v;
+    }
+    for (i = 0; i < N; i++) d[i] = !aug[i] ? 0 : dx_[i] >= INF ? d[i] : dx_[i];
+
     // largest inscribed disc covering each cell (splat discs from ridge cells)
     var R = new Float32Array(d);
     for (y = 0; y < GY; y++) for (x = 0; x < GX; x++) {
@@ -319,34 +401,36 @@
         var dy = yy - y;
         for (var xx = Math.max(0, x - ri); xx <= Math.min(GX - 1, x + ri); xx++) {
           var dx = xx - x; if (dx * dx + dy * dy > r2) continue;
-          var q = yy * GX + xx; if (aug[q] && R[q] < r) R[q] = r;
+          var qq = yy * GX + xx; if (aug[qq] && R[qq] < r) R[qq] = r;
         }
       }
     }
 
-    // inflate: circle profile for narrow parts, flatter oval for the body
+    // inflate: a round profile for narrow parts, a flatter oval for the body. The profile meets
+    // the outline upright, so front and back join with the same surface direction (no ridge).
     var h = new Float32Array(N);
     for (i = 0; i < N; i++) {
       if (!aug[i]) continue;
-      var Rp = R[i] * cell, dp = Math.max(0, d[i] - 0.75) * cell;
-      dp = Math.min(dp, Rp);
+      var Rp = Math.max(R[i], d[i]) * cell, dp = Math.min(d[i] * cell, Rp);
       var k = Rp <= 34 ? 1 : Math.pow(34 / Rp, 0.42);
-      var e = clamp(dp / (2.6 * cell), 0, 1); e = e * e * (3 - 2 * e);
-      h[i] = k * Math.sqrt(Math.max(0, 2 * Rp * dp - dp * dp)) * (0.25 + 0.75 * e) * (dp > 0 ? 1 : 0);
+      h[i] = k * Math.sqrt(Math.max(0, 2 * Rp * dp - dp * dp));
     }
-    for (var pass = 0; pass < 2; pass++) {
+    // even out the interior (inscribed discs meet with slight kinks); the edge keeps its exact profile
+    var h0 = h;
+    for (var pass = 0; pass < 3; pass++) {
       var h2 = new Float32Array(N);
       for (y = 0; y < GY; y++) for (x = 0; x < GX; x++) {
         j = y * GX + x; if (!aug[j]) continue;
         var sum = 0, cnt = 0;
         for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) {
-          var X2 = x + ox, Y2 = y + oy; if (X2 < 0 || Y2 < 0 || X2 >= GX || Y2 >= GY) continue;
+          var X2 = x + ox, Y2 = y + oy; if (X2 < 0 || Y2 < 0 || X2 >= GX || Y2 >= GY || !aug[Y2 * GX + X2]) continue;
           sum += h[Y2 * GX + X2]; cnt++;
         }
         h2[j] = sum / cnt;
       }
       h = h2;
     }
+    for (i = 0; i < N; i++) if (aug[i]) h[i] = lerp(h0[i], h[i], smooth(1.5, 5, d[i]));
     return { vb: vb, cell: cell, GX: GX, GY: GY, mask: mask, aug: aug, cov: cov, covF: covF, covB: covB, neck: neck, h: h, d: d, rgbF: a, rgbB: bk };
   }
 
@@ -386,11 +470,19 @@
    */
   function bodyShape(meta, female, G) {
     if (meta.type === 'bottom') return legShape(meta, female);
-    var s = (300 - meta.aL[0]) / 106, nL = meta.nL, sL = meta.sL, aL = meta.aL, hL = meta.hL;
+    var s = (300 - meta.aL[0]) / 106, nL = meta.nL, sL = meta.sL, aL = meta.aL, hL = meta.hL, sc0 = meta.sideCtl;
     var yA = aL[1], yH = meta.hemY, H = yH - yA;
+    function sideX(y) { // the drawing's side outline below the armpit: quadratic aL -> sideCtl -> hL
+      var a = aL[1] - 2 * sc0[1] + hL[1], b = 2 * (sc0[1] - aL[1]), c = aL[1] - y, t;
+      if (Math.abs(a) < 1e-6) t = -c / b;
+      else { var r0 = Math.sqrt(Math.max(0, b * b - 4 * a * c)), t1 = (-b + r0) / (2 * a), t2 = (-b - r0) / (2 * a); t = t1 >= -1e-6 && t1 <= 1 + 1e-6 ? t1 : t2; }
+      t = clamp(t, 0, 1);
+      return (1 - t) * (1 - t) * aL[0] + 2 * t * (1 - t) * sc0[0] + t * t * hL[0];
+    }
     function edge(y) { // torso edge x (left side) of the flat artwork
       if (y <= sL[1]) return lerp(nL[0], sL[0], clamp((y - nL[1]) / Math.max(1, sL[1] - nL[1]), 0, 1));
       if (y <= yA) return lerp(sL[0], aL[0], (y - sL[1]) / Math.max(1, yA - sL[1]));
+      if (sc0 && y <= hL[1]) return sideX(y);
       return lerp(aL[0], hL[0], clamp((y - yA) / Math.max(1, hL[1] - yA), 0, 1));
     }
     var sl = null;
@@ -401,26 +493,40 @@
         w0: len(sub(meta.sleeve.top[0], meta.sleeve.bot[0])) / 2, w1: len(sub(meta.sleeve.top[1], meta.sleeve.bot[1])) / 2,
         B0: B0, bd: norm(sub(B1, B0)) };
     }
-    // jackets / windbreakers / long sleeves keep the straight body of their 2D drawing
-    var outer = sl && sl.L > 200;
-    var taper = outer
-      ? (female ? [[yA, 0.99], [yA + 0.55 * H, 0.93], [yH, 0.97]] : [[yA, 1], [yA + 0.6 * H, 0.97], [yH, 0.98]])
-      : female
-        ? [[yA - 30 * s, 0.97], [yA + 0.15 * H, 0.92], [yA + 0.55 * H, 0.79], [yH, 0.93]]
-        : [[yA, 1], [yA + 0.3 * H, 0.93], [yA + 0.62 * H, 0.85], [yH, 0.88]];
+    // jackets / windbreakers / long sleeves: a straight body, the side a straight line from the
+    // armpit to the hem (female slightly narrower), smooth all over with no chest contours
+    var outer = !!(sl && sl.L > 200);
+    var fA = female ? 0.975 : 1, fH = female ? 0.955 : 0.985;
+    var taper = female
+      ? [[yA - 30 * s, 0.97], [yA + 0.15 * H, 0.92], [yA + 0.55 * H, 0.79], [yH, 0.93]]
+      : [[yA, 1], [yA + 0.3 * H, 0.93], [yA + 0.62 * H, 0.85], [yH, 0.88]];
+    function fTorso(y) { // horizontal scale of the torso at height y
+      if (!outer) return y <= yA ? taper[0][1] : curve(taper, y);
+      if (y <= yA) return fA;
+      var t = clamp((y - yA) / (hL[1] - yA), 0, 1);
+      return lerp((300 - aL[0]) * fA, (300 - hL[0]) * fH, t) / Math.max(1, 300 - edge(Math.min(y, hL[1])));
+    }
 
     /*
      * Sleeves are straight tubes with the girth of the (enlarged) cuff all the way up, blending
      * into the armhole at the top. The sleeve's real cross-section is measured from the artwork
-     * along its axis, so curved or tapered sleeve drawings still become an even tube.
+     * along its axis (to a fraction of a unit, then smoothed), so curved or tapered sleeve
+     * drawings become an even tube with a straight outline.
      */
     var sec = null, Wc = 0, Tb = 0.3;
     if (sl && G) {
-      var at = sampler(G), NT = 40, rows = [];
+      var at = sampler(G), NT = 96, rows = [];
+      var edgeAt = function (c, sg) {
+        var p = function (dd) { return at(G.cov, c[0] + sl.n[0] * sg * dd, c[1] + sl.n[1] * sg * dd); }, dd = 0;
+        while (dd < 3 * sl.w0 && p(dd) >= 0.5) dd += 0.5;
+        if (dd >= 3 * sl.w0) return NaN;
+        var lo = Math.max(0, dd - 0.5), hi = dd;
+        for (var it = 0; it < 12; it++) { var m = (lo + hi) / 2; if (p(m) >= 0.5) lo = m; else hi = m; }
+        return sg * (lo + hi) / 2;
+      };
       for (var q = 0; q <= NT; q++) {
         var tt = 0.02 + (q / NT) * 0.95, c = add(sl.A0, sl.dir, tt * sl.L);
-        var scan = function (sg) { for (var d = 0; d < 3 * sl.w0; d += 0.5) { var p = add(c, sl.n, sg * d); if (at(G.cov, p[0], p[1]) < 0.5) return sg * d; } return NaN; };
-        rows.push([tt, scan(-1), scan(1)]);
+        rows.push([tt, edgeAt(c, -1), edgeAt(c, 1)]);
       }
       // gaps (where the sleeve runs into the body near the armhole) fall back to the armhole width
       [1, 2].forEach(function (k) {
@@ -433,8 +539,11 @@
           else rows[q][k] = rows[q - 1][k];
         }
       });
-      for (q = 1; q < rows.length - 1; q++) { rows[q][1] = (rows[q - 1][1] + rows[q][1] * 2 + rows[q + 1][1]) / 4; rows[q][2] = (rows[q - 1][2] + rows[q][2] * 2 + rows[q + 1][2]) / 4; }
       rows.forEach(function (r) { var cc = add(add(sl.A0, sl.dir, r[0] * sl.L), sl.n, (r[1] + r[2]) / 2); r.push(Math.max(4, at(G.h, cc[0], cc[1]))); });
+      for (var pass = 0; pass < 5; pass++) [1, 2, 3].forEach(function (k) {
+        var col = rows.map(function (r) { return r[k]; });
+        for (var q = 1; q < rows.length - 1; q++) rows[q][k] = (col[q - 1] + 2 * col[q] + col[q + 1]) / 4;
+      });
       sec = function (t) {
         if (t <= rows[0][0]) return rows[0];
         for (var q = 1; q < rows.length; q++) if (t <= rows[q][0]) { var a = rows[q - 1], b = rows[q], u = (t - a[0]) / (b[0] - a[0]); return [t, lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3], b[3], u)]; }
@@ -455,7 +564,7 @@
       var w = smooth(-0.04, 0.14, t) * (1 - smooth(1.15, 1.5, Math.abs(sp) / Math.max(hw, 1))) * own;
       return { t: t, sp: sp, w: w, px: px };
     }
-    var fArm = curve(taper, yA); // sleeves follow the shoulders, not the waist taper
+    var fArm = fTorso(yA); // sleeves follow the shoulders, not the waist taper
     function warp(x, y) {
       var sc = sleeveCoords(x, y), X = x, ws = 0;
       if (sc && sc.w > 0 && sec) {
@@ -466,21 +575,18 @@
         y = sl.A0[1] + sl.dir[1] * sc.t * sl.L + sl.n[1] * sp;
         X = x < 300 ? lx : 600 - lx;
       }
-      var f = lerp(y <= yA ? taper[0][1] : curve(taper, y), fArm, ws);
+      var f = lerp(fTorso(y), fArm, ws);
       var e = 300 - edge(y), dx = X - 300;
       if (Math.abs(dx) <= e) return [300 + dx * f, y];
       return [X - Math.sign(dx) * e * (1 - f), y];
     }
-    // the hood (windbreakers) lies back behind the neck instead of standing up as a blob
-    var hoodW = 300 - nL[0] + 34;
-    function hoodAt(x, y) { return smooth(nL[1] - 12, nL[1] - 50, y) * smooth(hoodW + 30, hoodW, Math.abs(x - 300)); }
-    function zoff(x, y) { return -18 * hoodAt(x, y); }
     function depth(x, y, side) {
       var sc = sleeveCoords(x, y), ws = sc ? sc.w : 0, wt = 1 - ws;
       var e = Math.max(1, 300 - edge(y)), u = (x - 300) / e, au = Math.abs(u);
-      var f = y <= yA ? taper[0][1] : curve(taper, y);
-      var m = Math.pow(f, 0.6);
-      if (side > 0) {
+      var m = Math.pow(fTorso(y), 0.6);
+      if (outer) {
+        // jackets and windbreakers: an even, smooth shell (no chest, bust or back contours)
+      } else if (side > 0) {
         if (female) { // bust: rounded on top, a soft underline
           var yb = yA + 14 * s, vb = y < yb ? g1(y - yb, 30 * s) : g1(y - yb, 19 * s);
           m *= 1 + 0.34 * g1(au - 0.4, 0.2) * vb - 0.04 * g1(u, 0.06) * vb - 0.05 * g1(y - (yA + 0.5 * H), 0.2 * H) * g1(u, 0.6);
@@ -494,12 +600,11 @@
                - 0.05 * g1(u, 0.05) * g1(y - (yA + 0.2 * H), 0.45 * H)
                - (female ? 0.07 : 0.04) * g1(y - (yA + 0.58 * H), 0.2 * H);
       }
-      m *= lerp(1, 0.38, hoodAt(x, y));
       var mSleeve = 0.86;
       if (sc && sec) { var r = sec(sc.t); mSleeve = lerp(0.86, (0.94 * Wc) / r[3], smooth(0, Tb, sc.t)); } // an even, round tube
       return wt * m + ws * mSleeve;
     }
-    return { warp: warp, depth: depth, zoff: zoff };
+    return { warp: warp, depth: depth };
   }
 
   function legShape(meta, female) {
@@ -525,7 +630,7 @@
       else m *= 1 + (1 - wl) * (female ? 0.14 : 0.07) * g1(au - 0.45, 0.3) * g1(y - 215, 40) + wl * (0.03 * g1(t - 0.25, 0.12) + 0.07 * g1(t - 0.68, 0.1));
       return m;
     }
-    return { warp: warp, depth: depth, zoff: function () { return 0; } };
+    return { warp: warp, depth: depth };
   }
 
   // marching squares over a grid: corners inside get their own vertex, the outline gets
@@ -565,7 +670,7 @@
    * real opening. Vertex colours carry the soft shadow round raised layers.
    */
   function panelGeometry(G, shape, sign, LM) {
-    var GX = G.GX, GY = G.GY, pos = [], uv = [], col = [], idx = [];
+    var GX = G.GX, GY = G.GY, pos = [], uv = [], wuv = [], wfade = [], col = [], idx = [];
     var own = sign > 0 ? G.covF : G.covB, cov = new Float32Array(GX * GY);
     for (var c0 = 0; c0 < cov.length; c0++) cov[c0] = G.neck[c0] ? own[c0] : G.cov[c0];
     var vid = new Int32Array(GX * GY).fill(-1), eid = {};
@@ -580,6 +685,9 @@
     }
     // Texture coordinates spread by surface distance near the outline, so the print wraps
     // round the sides like fabric instead of streaking (rows -> u, columns -> v).
+    // At a seam the print is sampled a hair inside the artwork's edge (its anti-aliased edge
+    // pixels are slightly dark), the same on both panels, so they meet in the same colour.
+    var INSET = 0.6;
     var TU = new Float32Array(N), TV = new Float32Array(N);
     for (n0 = 0; n0 < N; n0++) { TU[n0] = fx(n0 % GX); TV[n0] = fy((n0 - (n0 % GX)) / GX); }
     function gradAt(n) {
@@ -602,7 +710,7 @@
             wdir = smooth(0.55, 0.85, wdir); // rows handle upright edges, columns handle flat ones
             if (wdir <= 0) return;
             var t = nOut < 0 ? 0.5 : clamp((0.5 - cov[nOut]) / ((cov[nIn] - cov[nOut]) || 1e-6), 0, 1);
-            var bP = posAt(line, s0 - dirn * (1 - t)), bF = flatAt(s0 - dirn * (1 - t));
+            var bP = posAt(line, s0 - dirn * (1 - t)), bF = flatAt(s0 - dirn * (1 - t)) + dirn * INSET;
             var arc = [], acc = 0, prev = bP;
             for (var e = 0; e <= E; e++) {
               var nn = at(line, s0 + dirn * e), P = [posAt(line, s0 + dirn * e)[0], Z[nn]];
@@ -638,26 +746,41 @@
     })();
 
     // raised layers on this panel (sampled in texture space so they line up with the print)
+    // (LIFT: the layer a point sits under, for hardware and the logo; the logo itself is left out)
     var LG = new Float32Array(N), LIFT = new Float32Array(N);
     if (LM) LM.list.forEach(function (L) {
       var lift = (LAYER[L.t] || LAYER.c).lift;
       for (var n = 0; n < N; n++) {
         if (cov[n] <= 0.2) continue;
-        var m = maskAt(LM, L.a, artX(TU[n]), TV[n]);
+        var m = maskAt(L, artX(TU[n]), TV[n]);
+        if (!m) continue;
         if (m * lift / 3 > LG[n]) LG[n] = m * lift / 3;
-        if (m > 0.5 && lift > LIFT[n]) LIFT[n] = lift;
+        if (m > 0.5 && lift > LIFT[n] && L.t !== 'g') LIFT[n] = lift;
       }
     });
     // soft contact shadow round raised layers
     var AO = new Float32Array(N).fill(1), LGb = boxBlur(LG, GX, GY, Math.max(2, Math.round(3.2 / G.cell)), 2);
     for (n0 = 0; n0 < N; n0++) if (cov[n0] > 0.2) AO[n0] = clamp(1 - 0.3 * clamp(LGb[n0] - LG[n0], 0, 1), 0.7, 1);
     AO = boxBlur(AO, GX, GY, 1, 1);
+    // inside a pocket: in shadow, darkest just inside its open sides
+    var PK = LM && LM.open && LM.open.length ? LM.list.filter(function (L) { return L.t === 'k'; })[0] : null;
+    if (PK) for (n0 = 0; n0 < N; n0++) {
+      if (cov[n0] <= 0.2) continue;
+      var pm = maskAt(PK, artX(TU[n0]), TV[n0]);
+      if (pm < 0.02) continue;
+      var od = openDist(LM.open, artX(TU[n0]), TV[n0]);
+      AO[n0] *= lerp(1, lerp(0.16, 0.7, smooth(0, 18, od.d)), pm);
+    }
 
-    function push(x, y, z, tu, tv, a) {
+    // wf: 0 on the seam, 1 a few units away; the weave relief fades out right at the join, where
+    // the front's and back's weave meet as mirror images
+    function push(x, y, z, tu, tv, a, wf) {
       var w = shape.warp(x, y);
-      pos.push((w[0] - 300) / 100, -w[1] / 100, (sign * z + shape.zoff(x, y)) / 100);
-      var u = (tu - G.vb[0]) / G.vb[2];
-      uv.push(sign > 0 ? u : 1 - u, 1 - (tv - G.vb[1]) / G.vb[3]);
+      wfade.push(wf);
+      pos.push((w[0] - 300) / 100, -w[1] / 100, (sign * z) / 100);
+      var u = (tu - G.vb[0]) / G.vb[2], v = 1 - (tv - G.vb[1]) / G.vb[3];
+      uv.push(sign > 0 ? u : 1 - u, v);
+      wuv.push(u, v); // the weave is laid out the same way on both panels, so it runs on across the join
       col.push(a, a, a);
       return pos.length / 3 - 1;
     }
@@ -667,7 +790,7 @@
       return [cov[j * GX + Math.min(GX - 1, i + 1)] - cov[j * GX + Math.max(0, i - 1)], cov[Math.min(GY - 1, j + 1) * GX + i] - cov[Math.max(0, j - 1) * GX + i]];
     }
     function corner(n) {
-      if (vid[n] < 0) { var i = n % GX, j = (n - i) / GX; vid[n] = push(fx(i), fy(j), Z[n], TU[n], TV[n], AO[n]); }
+      if (vid[n] < 0) { var i = n % GX, j = (n - i) / GX; vid[n] = push(fx(i), fy(j), Z[n], TU[n], TV[n], AO[n], clamp(Math.hypot(G.d[n] * G.cell, Z[n]) / 4, 0, 1)); }
       return vid[n];
     }
     function edge(n0, n1) {
@@ -678,10 +801,12 @@
       var gi = i0 + (i1 - i0) * t, gj = j0 + (j1 - j0) * t;
       var inside = v0 > 0.5 ? n0 : n1, outside = inside === n0 ? n1 : n0, open = G.aug[outside];
       var z = open ? lerp(ZE[n0], ZE[n1], t) : 0; // open edge keeps depth, seam closes
-      eid[k] = push(fx(gi), fy(gj), z, open ? lerp(TU[n0], TU[n1], t) : fx(gi), open ? lerp(TV[n0], TV[n1], t) : fy(gj), AO[inside]);
-      if (open) openIn[eid[k]] = inside;
-      else {
+      if (open) {
+        eid[k] = push(fx(gi), fy(gj), z, lerp(TU[n0], TU[n1], t), lerp(TV[n0], TV[n1], t), AO[inside], 1);
+        openIn[eid[k]] = inside;
+      } else {
         var g0 = grad(n0), g1_ = grad(n1), gx = -lerp(g0[0], g1_[0], t), gy = -lerp(g0[1], g1_[1], t), gl = Math.hypot(gx, gy) || 1;
+        eid[k] = push(fx(gi), fy(gj), z, fx(gi) - (gx / gl) * INSET, fy(gj) - (gy / gl) * INSET, AO[inside], 0);
         seamV.push(eid[k], gx / gl, -gy / gl);
       }
       return eid[k];
@@ -691,7 +816,7 @@
       function (a, b, c) { if (sign > 0) idx.push(a, c, b); else idx.push(a, b, c); },
       function (a, b) { if (openIn[a] !== undefined && openIn[b] !== undefined) openSeg.push(a, b); });
     return {
-      pos: new Float32Array(pos), uv: new Float32Array(uv), col: new Float32Array(col), idx: idx, seamV: seamV,
+      pos: new Float32Array(pos), uv: new Float32Array(uv), wuv: new Float32Array(wuv), wfade: new Float32Array(wfade), col: new Float32Array(col), idx: idx, seamV: seamV,
       openIn: openIn, openSeg: openSeg, cov: cov, ZE: ZE, TU: TU, TV: TV, LIFT: LIFT, LIFTs: boxBlur(LIFT, GX, GY, 2, 2), at: sampler(G), sign: sign, artX: artX,
     };
   }
@@ -699,7 +824,7 @@
   // a point on the panel surface (world units) and its local frame: right, up, outward normal
   function surfAt(P, shape, x, y) {
     var w = shape.warp(x, y);
-    return [(w[0] - 300) / 100, -w[1] / 100, (P.sign * P.at(P.ZE, x, y) + shape.zoff(x, y)) / 100];
+    return [(w[0] - 300) / 100, -w[1] / 100, (P.sign * P.at(P.ZE, x, y)) / 100];
   }
   function frameAt(G, P, shape, x, y) {
     var h = G.cell * 0.7, p = surfAt(P, shape, x, y);
@@ -713,20 +838,23 @@
 
   /*
    * One raised layer (collar band, polo collar, placket, zip collar / tape, pocket,
-   * waistband, cuff): its outline is cut by marching squares at twice the panel resolution,
-   * the top follows the shirt surface lifted along the normal with a softly rounded edge,
-   * and a wall drops from that edge to just below the shirt, so it reads as a separate,
-   * stitched-on layer with real thickness.
+   * waistband, cuff, logo): its outline is cut by marching squares at twice the panel
+   * resolution (logos much finer), the top follows the shirt surface lifted along the normal
+   * with a softly rounded edge, and a wall drops from that edge to just below the shirt, so it
+   * reads as a separate, stitched-on layer with real thickness. A kangaroo pocket is sewn
+   * along its top and bottom only: its slanted sides stay open, lifting away from the body so
+   * you can see into it.
    */
-  function layerGeometry(G, P, shape, LM, L) {
-    var lift = (LAYER[L.t] || LAYER.c).lift, cs = G.cell / 2, vb = G.vb, sign = P.sign;
+  function layerGeometry(G, P, shape, L, open) {
+    var lift = (LAYER[L.t] || LAYER.c).lift, vb = G.vb, sign = P.sign, logo = L.t === 'g', pocket = L.t === 'k' && open && open.length > 0;
+    var cs = logo ? 0.2 : G.cell / 2;
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (var j = 0; j < LM.H; j++) for (var i = 0; i < LM.W; i++) if (L.a[j * LM.W + i] > 0.05) {
-      var ax = P.artX(vb[0] + ((i + 0.5) * vb[2]) / LM.W), ay = vb[1] + ((j + 0.5) * vb[3]) / LM.H;
+    for (var j = 0; j < L.H; j++) for (var i = 0; i < L.W; i++) if (L.a[j * L.W + i] > 0.05) {
+      var ax = P.artX(L.vb[0] + ((i + 0.5) * L.vb[2]) / L.W), ay = L.vb[1] + ((j + 0.5) * L.vb[3]) / L.H;
       x0 = Math.min(x0, ax); x1 = Math.max(x1, ax); y0 = Math.min(y0, ay); y1 = Math.max(y1, ay);
     }
     if (x0 > x1) return null;
-    var pad = 14, LX = 2 * G.GX, LY = 2 * G.GY;
+    var pad = logo ? 2 : 14, LX = Math.ceil(vb[2] / cs), LY = Math.ceil(vb[3] / cs);
     var i0 = Math.max(0, Math.floor((x0 - pad - vb[0]) / cs)), i1 = Math.min(LX - 1, Math.ceil((x1 + pad - vb[0]) / cs));
     var j0 = Math.max(0, Math.floor((y0 - pad - vb[1]) / cs)), j1 = Math.min(LY - 1, Math.ceil((y1 + pad - vb[1]) / cs));
     var W = i1 - i0 + 1, H = j1 - j0 + 1, V = new Float32Array(W * H);
@@ -734,26 +862,35 @@
     for (j = 0; j < H; j++) for (i = 0; i < W; i++) {
       var x = gx(i), y = gy(j), c = P.at(P.cov, x, y);
       if (c < 0.3) continue;
-      V[j * W + i] = Math.min(c, maskAt(LM, L.a, P.artX(P.at(P.TU, x, y)), P.at(P.TV, x, y)));
+      V[j * W + i] = Math.min(c, maskAt(L, P.artX(P.at(P.TU, x, y)), P.at(P.TV, x, y)));
     }
-    var D = chamfer(V, W, H), R = Math.max(1.2, lift * 1.3);
-    var pos = [], uv = [], col = [], idx = [], vid = {}, edgeXY = {}, segs = [];
+    var D = chamfer(V, W, H), R = logo ? 0.3 : Math.max(1.2, lift * 1.3);
+    var pos = [], uv = [], wuv = [], col = [], idx = [], vid = {}, edgeXY = {}, segs = [], openSegs = [];
     function vtx(x, y, h, a) {
-      var F = frameAt(G, P, shape, x, y), tu = P.at(P.TU, x, y), tv = P.at(P.TV, x, y), u = (tu - vb[0]) / vb[2];
+      var F = frameAt(G, P, shape, x, y), tu = P.at(P.TU, x, y), tv = P.at(P.TV, x, y), u = (tu - vb[0]) / vb[2], v = 1 - (tv - vb[1]) / vb[3];
       pos.push(F.p[0] + (F.n[0] * h) / 100, F.p[1] + (F.n[1] * h) / 100, F.p[2] + (F.n[2] * h) / 100);
-      uv.push(sign > 0 ? u : 1 - u, 1 - (tv - vb[1]) / vb[3]);
+      uv.push(sign > 0 ? u : 1 - u, v); wuv.push(u, v);
       col.push(a, a, a);
       return pos.length / 3 - 1;
     }
-    var top = function (dist) { var e = clamp((dist * cs) / R, 0, 1); return lift * (0.5 + 0.5 * Math.sqrt(1 - (1 - e) * (1 - e))); };
+    var top = function (dist) { var e = clamp((dist * cs) / R, 0, 1), r = Math.sqrt(1 - (1 - e) * (1 - e)); return lift * (logo ? 0.6 + 0.4 * r : 0.5 + 0.5 * r); };
+    // what the layer sits on: the logo goes on top of any band under it (waistband, collar)
+    var base = function (x, y) { return logo ? P.at(P.LIFT, x, y) : 0; };
+    // pocket: a soft pillow, gaping open along its slanted sides (most in the middle of each opening)
+    var extra = function (x, y, dist) {
+      if (!pocket) return 0;
+      var o = openDist(open, P.artX(x), y);
+      return 1.1 * smooth(0, 24, dist * cs) + 5.5 * (1 - smooth(0, 17, o.d)) * Math.pow(Math.sin(Math.PI * o.s), 0.75);
+    };
+    var isOpen = function (x, y) { if (!pocket) return false; var o = openDist(open, P.artX(x), y); return o.d < 2.6 && o.s > 0.035 && o.s < 0.965; };
     march(W, H, function (k) { return V[k] > 0.5; },
-      function (k) { if (vid['c' + k] === undefined) { var i = k % W, j = (k - i) / W; vid['c' + k] = vtx(gx(i), gy(j), top(D[k]), 0.92 + 0.08 * clamp((D[k] * cs) / R, 0, 1)); } return vid['c' + k]; },
+      function (k) { if (vid['c' + k] === undefined) { var i = k % W, j = (k - i) / W, x = gx(i), y = gy(j); vid['c' + k] = vtx(x, y, base(x, y) + top(D[k]) + extra(x, y, D[k]), 0.92 + 0.08 * clamp((D[k] * cs) / R, 0, 1)); } return vid['c' + k]; },
       function (k0, k1) {
         var key = k0 < k1 ? k0 + '_' + k1 : k1 + '_' + k0;
         if (vid[key] === undefined) {
           var v0 = V[k0], v1 = V[k1], t = clamp((0.5 - v0) / ((v1 - v0) || 1e-6), 0, 1);
           var ia = k0 % W, ja = (k0 - ia) / W, ib = k1 % W, jb = (k1 - ib) / W, x = gx(ia + (ib - ia) * t), y = gy(ja + (jb - ja) * t);
-          vid[key] = vtx(x, y, top(0), 0.9); edgeXY[vid[key]] = [x, y];
+          vid[key] = vtx(x, y, base(x, y) + top(0) + extra(x, y, 0), 0.9); edgeXY[vid[key]] = [x, y];
         }
         return vid[key];
       },
@@ -762,19 +899,27 @@
     if (!idx.length) return null;
     var wall = {};
     function wallV(v) { // [base, top] of the wall under an outline point
-      if (!wall[v]) { var e = edgeXY[v]; wall[v] = [vtx(e[0], e[1], -0.35, 0.62), vtx(e[0], e[1], top(0), 0.86)]; }
+      if (!wall[v]) { var e = edgeXY[v], b = base(e[0], e[1]); wall[v] = [vtx(e[0], e[1], b - (logo ? 0.3 : 0.35), 0.62), vtx(e[0], e[1], b + top(0) + extra(e[0], e[1], 0), 0.86)]; }
       return wall[v];
     }
     for (var q = 0; q < segs.length; q += 2) {
+      var ea = edgeXY[segs[q]], eb = edgeXY[segs[q + 1]];
+      if (isOpen((ea[0] + eb[0]) / 2, (ea[1] + eb[1]) / 2)) { openSegs.push(segs[q], segs[q + 1]); continue; } // open side: no wall
       var A = wallV(segs[q]), B = wallV(segs[q + 1]);
       idx.push(A[1], B[1], B[0], A[1], B[0], A[0]);
     }
-    return { pos: new Float32Array(pos), uv: new Float32Array(uv), col: new Float32Array(col), idx: idx };
+    var out = { pos: new Float32Array(pos), uv: new Float32Array(uv), wuv: new Float32Array(wuv), col: new Float32Array(col), idx: idx };
+    // the open sides get a turned, finished edge
+    if (openSegs.length) {
+      var rgb = new T.Color(open.col || '#222').convertSRGBToLinear();
+      out.roll = tubes(chain(openSegs).map(function (ln) { return ln.map(function (v) { return [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]; }); }), 0.0075, function () { return [rgb.r, rgb.g, rgb.b]; });
+    }
+    return out;
   }
 
-  // rolled hem along the open edges (hem, cuffs, neck, waist, ankles): a thin round edge
-  function edgeRoll(G, P) {
-    var S = P.openSeg, at = {}, used = new Uint8Array(S.length / 2), lines = [];
+  // chain index pairs [a, b, a, b, ...] into polylines (arrays of indices)
+  function chain(S) {
+    var at = {}, used = new Uint8Array(S.length / 2), lines = [];
     for (var q = 0; q < S.length / 2; q++) { (at[S[2 * q]] = at[S[2 * q]] || []).push(q); (at[S[2 * q + 1]] = at[S[2 * q + 1]] || []).push(q); }
     for (var s0 = 0; s0 < S.length / 2; s0++) {
       if (used[s0]) continue;
@@ -792,26 +937,28 @@
       });
       if (line.length > 3) lines.push(line);
     }
-    var pos = [], col = [], idx = [], SEG = 6, R = 0.0062, rgb = P.sign > 0 ? G.rgbF : G.rgbB;
-    var lin = function (v) { return Math.pow(v / 255, 2.2) * 0.9; };
-    lines.forEach(function (ln) {
-      var base = pos.length / 3, Pp = P.pos;
-      for (var k = 0; k < ln.length; k++) {
-        var v = ln[k], a = ln[Math.max(0, k - 1)], b = ln[Math.min(ln.length - 1, k + 1)];
-        var tx = Pp[b * 3] - Pp[a * 3], ty = Pp[b * 3 + 1] - Pp[a * 3 + 1], tz = Pp[b * 3 + 2] - Pp[a * 3 + 2], tl = Math.hypot(tx, ty, tz) || 1;
+    return lines;
+  }
+  // thin round tubes along 3D polylines (world units), coloured per point
+  function tubes(lines, R, colourAt) {
+    var pos = [], col = [], idx = [], SEG = 6;
+    lines.forEach(function (Pp, li) {
+      var base = pos.length / 3;
+      for (var k = 0; k < Pp.length; k++) {
+        var a = Pp[Math.max(0, k - 1)], b = Pp[Math.min(Pp.length - 1, k + 1)];
+        var tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2], tl = Math.hypot(tx, ty, tz) || 1;
         tx /= tl; ty /= tl; tz /= tl;
         var ref = Math.abs(tz) < 0.9 ? [0, 0, 1] : [1, 0, 0];
         var n1 = [ty * ref[2] - tz * ref[1], tz * ref[0] - tx * ref[2], tx * ref[1] - ty * ref[0]], nl = Math.hypot(n1[0], n1[1], n1[2]) || 1;
         n1 = [n1[0] / nl, n1[1] / nl, n1[2] / nl];
-        var n2 = [ty * n1[2] - tz * n1[1], tz * n1[0] - tx * n1[2], tx * n1[1] - ty * n1[0]];
-        var ci = P.openIn[v] * 4, cc = rgb[ci + 3] > 100 ? [lin(rgb[ci]), lin(rgb[ci + 1]), lin(rgb[ci + 2])] : [0.05, 0.05, 0.05];
+        var n2 = [ty * n1[2] - tz * n1[1], tz * n1[0] - tx * n1[2], tx * n1[1] - ty * n1[0]], cc = colourAt(li, k);
         for (var s = 0; s < SEG; s++) {
           var th = (s / SEG) * Math.PI * 2, cA = Math.cos(th) * R, sA = Math.sin(th) * R;
-          pos.push(Pp[v * 3] + n1[0] * cA + n2[0] * sA, Pp[v * 3 + 1] + n1[1] * cA + n2[1] * sA, Pp[v * 3 + 2] + n1[2] * cA + n2[2] * sA);
+          pos.push(Pp[k][0] + n1[0] * cA + n2[0] * sA, Pp[k][1] + n1[1] * cA + n2[1] * sA, Pp[k][2] + n1[2] * cA + n2[2] * sA);
           col.push(cc[0], cc[1], cc[2]);
         }
       }
-      for (k = 0; k < ln.length - 1; k++) for (var s2 = 0; s2 < SEG; s2++) {
+      for (k = 0; k < Pp.length - 1; k++) for (var s2 = 0; s2 < SEG; s2++) {
         var i0 = base + k * SEG + s2, i1 = base + k * SEG + ((s2 + 1) % SEG), i2 = i0 + SEG, i3 = i1 + SEG;
         idx.push(i0, i2, i1, i1, i2, i3);
       }
@@ -819,101 +966,90 @@
     return { pos: new Float32Array(pos), col: new Float32Array(col), idx: idx };
   }
 
-  // marching squares on the artwork coverage: the real seam lines (open edges excluded)
-  function seamLines(G) {
-    var GX = G.GX, GY = G.GY, cov = G.cov, segs = [];
-    var open = function (n) { return G.aug[n] && !G.mask[n]; };
-    var ip = function (i0, j0, v0, i1, j1, v1) { var t = (0.5 - v0) / ((v1 - v0) || 1e-6); return [i0 + (i1 - i0) * t, j0 + (j1 - j0) * t]; };
-    for (var j = 0; j < GY - 1; j++) for (var i = 0; i < GX - 1; i++) {
-      var A = j * GX + i, B = A + 1, C = A + GX, D = C + 1;
-      if (open(A) || open(B) || open(C) || open(D)) continue;
-      var va = cov[A], vb = cov[B], vc = cov[C], vd = cov[D];
-      var code = (va > 0.5 ? 8 : 0) | (vb > 0.5 ? 4 : 0) | (vd > 0.5 ? 2 : 0) | (vc > 0.5 ? 1 : 0);
-      if (code === 0 || code === 15) continue;
-      var T = function () { return ip(i, j, va, i + 1, j, vb); }, Rr = function () { return ip(i + 1, j, vb, i + 1, j + 1, vd); };
-      var Bt = function () { return ip(i, j + 1, vc, i + 1, j + 1, vd); }, Lf = function () { return ip(i, j, va, i, j + 1, vc); };
-      switch (code) {
-        case 1: case 14: segs.push([Lf(), Bt()]); break;
-        case 2: case 13: segs.push([Bt(), Rr()]); break;
-        case 3: case 12: segs.push([Lf(), Rr()]); break;
-        case 4: case 11: segs.push([T(), Rr()]); break;
-        case 6: case 9: segs.push([T(), Bt()]); break;
-        case 7: case 8: segs.push([Lf(), T()]); break;
-        case 5: segs.push([Lf(), T()], [Bt(), Rr()]); break;
-        case 10: segs.push([T(), Rr()], [Lf(), Bt()]); break;
-      }
-    }
-    // chain segments into polylines
-    var key = function (p) { return p[0].toFixed(4) + ',' + p[1].toFixed(4); };
-    var at = {};
-    segs.forEach(function (sg, k) { [0, 1].forEach(function (e) { var kk = key(sg[e]); (at[kk] = at[kk] || []).push(k); }); });
-    var used = new Uint8Array(segs.length), lines = [];
-    for (var s0 = 0; s0 < segs.length; s0++) {
-      if (used[s0]) continue;
-      used[s0] = 1;
-      var line = [segs[s0][0], segs[s0][1]];
-      [1, 0].forEach(function (dirn) {
-        var guard = 0;
-        while (guard++ < 100000) {
-          var end = dirn ? line[line.length - 1] : line[0], cand = at[key(end)] || [], nx = -1;
-          for (var c = 0; c < cand.length; c++) if (!used[cand[c]]) { nx = cand[c]; break; }
-          if (nx < 0) break;
-          used[nx] = 1;
-          var sgm = segs[nx], other = key(sgm[0]) === key(end) ? sgm[1] : sgm[0];
-          if (dirn) line.push(other); else line.unshift(other);
-        }
-      });
-      if (line.length > 5) lines.push(line);
-    }
-    // smooth (Chaikin) and convert to flat units
-    return lines.map(function (ln) {
-      for (var it = 0; it < 2; it++) {
-        var out = [ln[0]];
-        for (var q = 0; q < ln.length - 1; q++) {
-          var p0 = ln[q], p1 = ln[q + 1];
-          out.push([p0[0] * 0.75 + p1[0] * 0.25, p0[1] * 0.75 + p1[1] * 0.25], [p0[0] * 0.25 + p1[0] * 0.75, p0[1] * 0.25 + p1[1] * 0.75]);
-        }
-        out.push(ln[ln.length - 1]);
-        ln = out;
-      }
-      return ln.map(function (p) { return [G.vb[0] + (p[0] + 0.5) * G.cell, G.vb[1] + (p[1] + 0.5) * G.cell, p[0], p[1]]; });
+  // rolled hem along the open edges (hem, cuffs, neck, waist, ankles): a thin round edge
+  function edgeRoll(G, P) {
+    var rgb = P.sign > 0 ? G.rgbF : G.rgbB, Pp = P.pos;
+    var lin = function (v) { return Math.pow(v / 255, 2.2) * 0.9; };
+    var lines = chain(P.openSeg);
+    return tubes(lines.map(function (ln) { return ln.map(function (v) { return [Pp[v * 3], Pp[v * 3 + 1], Pp[v * 3 + 2]]; }); }), 0.0062, function (li, k) {
+      var ci = P.openIn[lines[li][k]] * 4;
+      return rgb[ci + 3] > 100 ? [lin(rgb[ci]), lin(rgb[ci + 1]), lin(rgb[ci + 2])] : [0.05, 0.05, 0.05];
     });
   }
 
-  // thin seam strip along each line, coloured from the surrounding fabric
-  function seamGeometry(G, lines, shape) {
-    var pos = [], col = [], idx = [], SEG = 6, R = 0.0048;
-    var srgb = function (v) { v /= 255; return Math.pow(v, 2.2); };
-    function colourAt(gi, gj) {
-      var r = 0, g = 0, b = 0, n = 0;
-      for (var oy = -2; oy <= 2; oy++) for (var ox = -2; ox <= 2; ox++) {
-        var i = Math.round(gi + ox), j = Math.round(gj + oy);
-        if (i < 0 || j < 0 || i >= G.GX || j >= G.GY) continue;
-        var k = (j * G.GX + i) * 4;
-        [G.rgbF, G.rgbB].forEach(function (src) { if (src[k + 3] > 200) { r += src[k]; g += src[k + 1]; b += src[k + 2]; n++; } });
-      }
-      if (!n) return [0.2, 0.2, 0.2];
-      return [srgb(r / n) * 0.95, srgb(g / n) * 0.95, srgb(b / n) * 0.95];
-    }
-    lines.forEach(function (ln) {
-      var P = ln.map(function (p) { var w = shape.warp(p[0], p[1]); return [(w[0] - 300) / 100, -w[1] / 100, shape.zoff(p[0], p[1]) / 100]; });
-      var base = pos.length / 3;
-      for (var k = 0; k < P.length; k++) {
-        var a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)];
-        var tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
-        var nx = -ty, ny = tx, c = colourAt(ln[k][2], ln[k][3]);
-        for (var s = 0; s < SEG; s++) {
-          var th = (s / SEG) * Math.PI * 2, cz = Math.cos(th) * R, cn = Math.sin(th) * R * 0.75;
-          pos.push(P[k][0] + nx * cn, P[k][1] + ny * cn, P[k][2] + cz);
-          col.push(c[0], c[1], c[2]);
-        }
-      }
-      for (k = 0; k < P.length - 1; k++) for (var s2 = 0; s2 < SEG; s2++) {
-        var i0 = base + k * SEG + s2, i1 = base + k * SEG + ((s2 + 1) % SEG), i2 = i0 + SEG, i3 = i1 + SEG;
-        idx.push(i0, i2, i1, i1, i2, i3);
-      }
+  /*
+   * Hood (windbreakers): a real hood instead of the flat drawing. It is sewn to the garment's
+   * neck opening all the way round, from one side of the zip to the other. Its face edge rises
+   * from the zip to a crown behind the head, and the hood bulges out behind and to the sides,
+   * so from the front you look into its dark lining, as in the drawing.
+   */
+  function hoodGeometry(G, panels, meta) {
+    var ring = [];
+    panels.forEach(function (P) { // the panel's neck edge, left to right
+      var S = [], ylim = -(meta.nL[1] + 60) / 100;
+      for (var q = 0; q < P.openSeg.length; q += 2) { var a = P.openSeg[q], b = P.openSeg[q + 1]; if (P.pos[a * 3 + 1] > ylim && P.pos[b * 3 + 1] > ylim) S.push(a, b); }
+      var lines = chain(S);
+      if (!lines.length) return;
+      var ln = lines.reduce(function (p, c) { return c.length > p.length ? c : p; });
+      var pts = ln.map(function (v) { return [P.pos[v * 3], P.pos[v * 3 + 1], P.pos[v * 3 + 2]]; });
+      if (pts[0][0] > pts[pts.length - 1][0]) pts.reverse();
+      ring.push(pts);
     });
-    return { pos: new Float32Array(pos), col: new Float32Array(col), idx: idx };
+    if (ring.length < 2) return null;
+    var Fr = ring[0], Bk = ring[1], ci = 0;
+    for (var q = 0; q < Fr.length; q++) if (Math.abs(Fr[q][0]) < Math.abs(Fr[ci][0])) ci = q;
+    // round the neck: front centre -> left -> back -> right -> front centre
+    var loop = Fr.slice(0, ci + 1).reverse().concat(Bk).concat(Fr.slice(ci).reverse()), cum = [0];
+    for (q = 1; q < loop.length; q++) cum.push(cum[q - 1] + Math.hypot(loop[q][0] - loop[q - 1][0], loop[q][1] - loop[q - 1][1], loop[q][2] - loop[q - 1][2]));
+    var Lt = cum[cum.length - 1];
+    function ringAt(f) {
+      var sv = f * Lt, k = 1; while (k < cum.length - 1 && cum[k] < sv) k++;
+      var t = (sv - cum[k - 1]) / ((cum[k] - cum[k - 1]) || 1), a = loop[k - 1], b = loop[k];
+      return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+    }
+    var NV = 120, NU = 44, gap = 0.04 / Lt, Nn = [], C = [0, 0, 0];
+    for (var iv = 0; iv <= NV; iv++) { var p = ringAt(gap + (1 - 2 * gap) * (iv / NV)); Nn.push(p); C[0] += p[0]; C[1] += p[1]; C[2] += p[2]; }
+    C = [C[0] / Nn.length, C[1] / Nn.length, C[2] / Nn.length];
+    // shape (world units; 1 = 100 artwork units)
+    var Hf = 0.94, Of = 0.05, Hs = 0.44, Os = 0.56, lift = 0.03;
+    var pos = [], uv = [], idx = [], face = [];
+    var grid = [];
+    for (iv = 0; iv <= NV; iv++) {
+      var v = -1 + (2 * iv) / NV, N0 = Nn[iv], rx = N0[0] - C[0], rz = N0[2] - C[2], rl = Math.hypot(rx, rz) || 1;
+      rx /= rl; rz /= rl;
+      var cF = Math.pow((1 + Math.cos(Math.PI * v)) / 2, 0.8), cB = Math.pow((1 + Math.cos(Math.PI * v)) / 2, 0.45);
+      var Np = [N0[0] + rx * lift, N0[1] + 0.005, N0[2] + rz * lift];
+      var Fp = [Np[0] + rx * Of * cF, Np[1] + Hf * cF, Np[2] + rz * Of * cF];
+      var Sp = [Np[0] + rx * Os * cB, Np[1] + Hs * cF, Np[2] + rz * Os * cB];
+      var Cm = [2 * Sp[0] - (Np[0] + Fp[0]) / 2, 2 * Sp[1] - (Np[1] + Fp[1]) / 2, 2 * Sp[2] - (Np[2] + Fp[2]) / 2];
+      var row = [];
+      for (var iu = 0; iu <= NU; iu++) {
+        var u = iu / NU, a0 = (1 - u) * (1 - u), a1 = 2 * u * (1 - u), a2 = u * u;
+        row.push([a0 * Np[0] + a1 * Cm[0] + a2 * Fp[0], a0 * Np[1] + a1 * Cm[1] + a2 * Fp[1], a0 * Np[2] + a1 * Cm[2] + a2 * Fp[2]]);
+      }
+      grid.push(row);
+      face.push(row[NU]);
+    }
+    // texture coordinates by surface distance, so the weave keeps its scale
+    var vbW = meta.vb[2] / 100, vbH = meta.vb[3] / 100, across = new Float32Array((NV + 1) * (NU + 1));
+    for (iu = 0; iu <= NU; iu++) { var acc = 0; for (iv = 0; iv <= NV; iv++) { if (iv) { var A = grid[iv - 1][iu], B = grid[iv][iu]; acc += Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]); } across[iv * (NU + 1) + iu] = acc; } }
+    for (iv = 0; iv <= NV; iv++) {
+      var along = 0;
+      for (iu = 0; iu <= NU; iu++) {
+        var P0 = grid[iv][iu];
+        if (iu) { var Q0 = grid[iv][iu - 1]; along += Math.hypot(P0[0] - Q0[0], P0[1] - Q0[1], P0[2] - Q0[2]); }
+        pos.push(P0[0], P0[1], P0[2]); uv.push(across[iv * (NU + 1) + iu] / vbW, along / vbH);
+      }
+    }
+    for (iv = 0; iv < NV; iv++) for (iu = 0; iu < NU; iu++) {
+      var a = iv * (NU + 1) + iu, b = a + 1, c = a + NU + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    // face the outside outwards: at the back of the hood the outward normal points backwards
+    var m = (NV / 2) * (NU + 1) + Math.round(NU / 2), e1 = [pos[(m + NU + 1) * 3] - pos[m * 3], pos[(m + NU + 1) * 3 + 1] - pos[m * 3 + 1], pos[(m + NU + 1) * 3 + 2] - pos[m * 3 + 2]];
+    var e2 = [pos[(m + 1) * 3] - pos[m * 3], pos[(m + 1) * 3 + 1] - pos[m * 3 + 1], pos[(m + 1) * 3 + 2] - pos[m * 3 + 2]];
+    if (e1[0] * e2[1] - e1[1] * e2[0] > 0) for (q = 0; q < idx.length; q += 3) { var tmp = idx[q + 1]; idx[q + 1] = idx[q + 2]; idx[q + 2] = tmp; }
+    return { shell: { pos: new Float32Array(pos), uv: new Float32Array(uv), idx: idx }, face: face };
   }
 
   // ------------------------------------------------------------------ fabric micro-structure (normal, roughness and fibre maps)
@@ -1057,6 +1193,10 @@
     var g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(f32(o.pos), 3));
     if (o.uv) g.setAttribute('uv', new T.BufferAttribute(f32(o.uv), 2));
+    if (o.uv || o.wuv) { // weave coordinates, and where the weave relief fades out (seams)
+      g.setAttribute('wuv', new T.BufferAttribute(f32(o.wuv || o.uv), 2));
+      g.setAttribute('wfade', new T.BufferAttribute(o.wfade ? f32(o.wfade) : new Float32Array(o.pos.length / 3).fill(1), 1));
+    }
     if (o.col) g.setAttribute('color', new T.BufferAttribute(f32(o.col), 3));
     g.setIndex(o.idx);
     g.computeVertexNormals();
@@ -1071,22 +1211,28 @@
     return t;
   }
 
-  // fabric maps are sampled at thread scale (vUv * uWeave) instead of once across the garment
+  // fabric maps are sampled at thread scale (vWuv * uWeave) instead of once across the garment.
+  // vWuv (attribute wuv) is laid out the same way on the front and back, so the weave runs on
+  // unbroken across the join, while the print (vUv) is mirrored for the back as it should be.
   function enhance(mat, weave) {
     if (!weave) return mat;
     mat.onBeforeCompile = function (sh) {
       sh.uniforms.uWeave = { value: weave };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 wuv;\nattribute float wfade;\nvarying vec2 vWuv;\nvarying float vWf;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWuv = wuv;\nvWf = wfade;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec2 uWeave;')
-        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.split('texture2D( normalMap, vUv )').join('texture2D( normalMap, vUv * uWeave )'))
-        .replace('#include <roughnessmap_fragment>', T.ShaderChunk.roughnessmap_fragment.split('texture2D( roughnessMap, vUv )').join('texture2D( roughnessMap, vUv * uWeave )'))
-        .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_ROUGHNESSMAP\n{ vec4 fb = texture2D( roughnessMap, vUv * uWeave ); float mo = texture2D( roughnessMap, vUv * uWeave * 0.371 + 0.37 ).r; diffuseColor.rgb *= ( 0.88 + 0.2 * fb.b ) * ( 0.965 + 0.07 * mo ); }\n#endif');
+        .replace('#include <common>', '#include <common>\nuniform vec2 uWeave;\nvarying vec2 vWuv;\nvarying float vWf;')
+        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.split('texture2D( normalMap, vUv )').join('texture2D( normalMap, vWuv * uWeave )')
+          .split('mapN.xy *= normalScale;').join('mapN.xy *= normalScale * smoothstep( 0.0, 0.6, vWf );'))
+        .replace('#include <roughnessmap_fragment>', T.ShaderChunk.roughnessmap_fragment.split('texture2D( roughnessMap, vUv )').join('texture2D( roughnessMap, vWuv * uWeave )'))
+        .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_ROUGHNESSMAP\n{ vec4 fb = texture2D( roughnessMap, vWuv * uWeave ); float mo = texture2D( roughnessMap, vWuv * uWeave * 0.371 + 0.37 ).r; float wk = smoothstep( 0.0, 0.6, vWf ); diffuseColor.rgb *= mix( 0.98, ( 0.88 + 0.2 * fb.b ) * ( 0.965 + 0.07 * mo ), wk ); }\n#endif');
     };
     mat.customProgramCacheKey = function () { return 'tmz-weave'; };
     return mat;
   }
 
-  function materials(cv, fabric, vb) {
+  function materials(cv, fabric, vb, hoodCol) {
     var tl = fabricTiles(fabric), per = tl.cfg[0] * tl.cfg[1], weave = new T.Vector2(vb[2] / per, vb[3] / per);
     var nrm = texture(tl.normal, false, true), rgh = texture(tl.rough, false, true);
     var outer = function (map, side) {
@@ -1099,8 +1245,11 @@
       return enhance(new T.MeshStandardMaterial({ map: map, normalMap: nrm, normalScale: new T.Vector2(0.5, 0.5), roughnessMap: rgh, roughness: 1, metalness: 0, side: T.BackSide, envMapIntensity: 0.55 }), weave);
     };
     var mf = texture(cv.front, true), mb = texture(cv.back, true), inF = texture(cv.inFront, true), inB = texture(cv.inBack, true);
+    var hood = hoodCol ? outer(null) : null, hoodIn = hoodCol ? inner(null) : null;
+    if (hood) { hood.color = new T.Color(hoodCol).convertSRGBToLinear(); hood.vertexColors = false; hoodIn.color = new T.Color(0x0d0d0e).convertSRGBToLinear(); }
     return {
       outerF: outer(mf), outerB: outer(mb), layerF: outer(mf, T.DoubleSide), layerB: outer(mb, T.DoubleSide), innerF: inner(inF), innerB: inner(inB),
+      hoodOuter: hood, hoodInner: hoodIn, hoodRgb: hood ? [hood.color.r, hood.color.g, hood.color.b] : null,
       seam: enhance(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, envMapIntensity: 0.8 })),
       metal: enhance(new T.MeshPhysicalMaterial({ color: 0xc6c8cb, metalness: 1, roughness: 0.3, envMapIntensity: 1.15, clearcoat: 0.3, clearcoatRoughness: 0.2 })),
       maps: [mf, mb, inF, inB, nrm, rgh],
@@ -1255,14 +1404,27 @@
     });
     var add = function (g, mat, cast, receive) { var m = new T.Mesh(g, mat); m.castShadow = !!cast; m.receiveShadow = !!receive; model.add(m); return m; };
     add(gf, M.outerF, true, true); add(gf, M.innerF); add(gb, M.outerB, true, true); add(gb, M.innerB);
-    var sg = seamGeometry(G, A.seams, shape);
-    if (sg.idx.length) add(geom(sg), M.seam);
     [front, back].forEach(function (P) { var er = edgeRoll(G, P); if (er.idx.length) add(geom(er), M.seam, false, true); });
-    // raised layers
-    [[front, A.LM.front, M.layerF], [back, A.LM.back, M.layerB]].forEach(function (pl) {
+    // raised layers (a pocket shows its dark inside through the open sides)
+    [[front, A.LM.front, M.layerF, M.outerF, M.innerF], [back, A.LM.back, M.layerB, M.outerB, M.innerB]].forEach(function (pl) {
       if (!pl[1]) return;
-      pl[1].list.forEach(function (L) { var lg = layerGeometry(G, pl[0], shape, pl[1], L); if (lg) add(geom(lg), pl[2], true, true); });
+      pl[1].list.forEach(function (L) {
+        var lg = layerGeometry(G, pl[0], shape, L, pl[1].open);
+        if (!lg) return;
+        var g = geom(lg);
+        if (lg.roll) { add(g, pl[3], true, true); add(g, pl[4], false, true); add(geom(lg.roll), M.seam, true, true); }
+        else add(g, pl[2], true, true);
+      });
     });
+    // hood: outer fabric, dark lining, a rolled face edge
+    if (M.hoodOuter) {
+      var hd = hoodGeometry(G, [front, back], meta);
+      if (hd) {
+        var hg = geom(hd.shell);
+        add(hg, M.hoodOuter, true, true); add(hg, M.hoodInner, false, true);
+        add(geom(tubes([hd.face], 0.016, function () { return M.hoodRgb; })), M.seam, true, true);
+      }
+    }
     hardware(G, [front, back], shape, A.HW, M).forEach(function (m) { model.add(m); });
     // centre on the pivot
     var box = new T.Box3().setFromObject(model), c = box.getCenter(new T.Vector3()), size = box.getSize(new T.Vector3());
@@ -1482,8 +1644,9 @@
             layerMasks(cv[0].svg, meta.vb, G.GX * 4), layerMasks(cv[1].svg, meta.vb, G.GX * 4),
           ]).then(function (r) {
             if (st.assets) st.assets.mats.maps.forEach(function (t) { t.dispose(); });
-            var mats = materials({ front: bleed(cv[0].canvas), back: bleed(cv[1].canvas), inFront: r[0], inBack: r[1] }, data.fb || 'ARCTIX', meta.vb);
-            return { key: key_, meta: meta, G: G, seams: seamLines(G), mats: mats, LM: { front: r[2], back: r[3] }, HW: { front: parseHardware(cv[0].svg), back: parseHardware(cv[1].svg) } };
+            var HW = { front: parseHardware(cv[0].svg), back: parseHardware(cv[1].svg) };
+            var mats = materials({ front: bleed(cv[0].canvas), back: bleed(cv[1].canvas), inFront: r[0], inBack: r[1] }, data.fb || 'ARCTIX', meta.vb, HW.back.hood || HW.front.hood);
+            return { key: key_, meta: meta, G: G, mats: mats, LM: { front: r[2], back: r[3] }, HW: HW };
           });
         });
       })

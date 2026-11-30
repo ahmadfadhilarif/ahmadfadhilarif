@@ -94,19 +94,26 @@ opens a popup showing the garment as if worn, "ghost mannequin" style, with no m
   waistband) continuing on the inside and the TMZ logo printed top-centre on the inside back.
 * The garment is shaped for a **very fit build**: a V-taper waist on jerseys, a subtle chest and
   shoulder blades. Every sleeve is an even tube with the girth of its (wide) cuff opening all
-  the way up, blending into the armhole at the shoulder. Jackets, windbreakers and long sleeves
-  follow their 2D drawing: sleeves hang at the drawn angle, the body is straight, and the hood
-  keeps its drawn outline but lies back behind the neck. Pants have a trim athletic fit: slim
+  the way up, blending into the armhole at the shoulder, with a straight outline. Jackets,
+  windbreakers and long sleeves follow their 2D drawing: sleeves hang at the drawn angle, and the
+  body is smooth, with no chest contours, and runs in a straight line from the armpit to the
+  hem. Pants have a trim athletic fit: slim
   legs tapering to the ankle, neat hips and a flat front. The **Male fit / Female fit** switch
   changes the body shape, and the choice is remembered.
 * **Fabric:** the artwork is wrapped on at up to 4096 px. On top of it sits a thread-scale knit or
   weave for each fabric (irregular yarns, fibre fuzz, glossier yarn tops, subtle colour
   mottling), with velvety sheen, studio lighting and soft self-shadows. It stays crisp at 3×.
-* **Seams and edges:** front and back panels are meshed on one shared outline, so they meet edge
-  to edge with no gaps, finished with a fine tone-on-tone seam. Open edges have a rolled hem.
+* **No visible seams:** front and back panels are meshed on one shared outline and meet edge to
+  edge with the same surface direction. The back's print and knit are the mirror image of the
+  front's (as on a real sublimated garment), and the 3D weave is laid out continuously, so the
+  garment reads as one piece. Open edges have a rolled hem.
 * **Raised layers:** collar bands, polo collars and plackets, zip collars, zip tape, kangaroo
-  pockets, armhole bindings, sleeve cuffs, waistbands and ankle cuffs are separate layers. Each
-  sits on top of the shirt with real thickness, a rounded edge and a contact shadow.
+  pockets, armhole bindings, sleeve cuffs, waistbands, ankle cuffs and the TMZ logo are separate
+  layers. Each sits on top of the shirt with real thickness, a rounded edge and a contact shadow.
+  Kangaroo pockets are sewn along the top and bottom only: their slanted sides stand open, with
+  a dark inside you can see into.
+* **Hood:** windbreakers get a real 3D hood sewn round the neck from one side of the zip to the
+  other, with a rolled face edge and a dark lining you can see from the front.
 * **Hardware:** 3D buttons (dished, four-hole, cross-stitched), interlocking zip teeth, a metal
   zip slider with pull tab, braided drawcords with toggles or metal aglets, and eyelets.
 * **Drag** rotates freely around any axis. **Shift-drag** or a two-finger twist rolls around the
@@ -117,7 +124,8 @@ The 3D garment is built in the browser from the product's own front and back SVG
 design you add gets a 3D view automatically. Raised layers are the artwork elements marked
 `data-l="…"` in `src/jersey.js`; the lift height for each type is set in `LAYER` in
 `src/viewer3d.js`. Hardware is read from elements with the classes `bn`, `zp`, `ds`, `dt`,
-`ey` and `ag`. The viewer loads three.js 0.128.0 from jsDelivr the
+`ey` and `ag`; pocket openings from `po`, and the hood's colour from `hd` (the drawn hood is
+replaced by the 3D one). The viewer loads three.js 0.128.0 from jsDelivr the
 first time someone opens it, so it needs an internet connection.
 
 ## How ordering works (no backend)
