@@ -178,6 +178,8 @@ The batch after that gave the Odd and Even Pond tower a platform and waterfalls,
 
 The next batch added the Snowflake Hollow auroras and floor pattern and the glasshouse tower's vines. It also added posts and overhead spans for cables over water, smooth panel side paths and a new kingfisher. Draw calls stayed level: **1,605** at the Welcome Garden, **824** in the castle courtyard and **1,083** in the Times village. The auroras and vines cost a few draw calls each, and the auroras are drawn only while their tower charges or is on.
 
+The batch after that added the glasshouse's cherry tree and its raised glass pavilion, the Windmill Hill tower's mast, sails and wind streaks, two more balls on the Adding Garden tower, and roots round the glasshouse tower. Draw calls rose slightly, to **1,635** at the Welcome Garden, **833** in the castle courtyard and **1,103** in the Times village. The cherry tree is drawn with a few instanced meshes: one for about 1,000 blossom clusters (about 100,000 triangles), one for the blossom masses, and one each for the falling and fallen petals. The falling petals move only while you're within 45 m. Moving parts now cast shadows only within 40 m, which also stops shadows from things you can't see.
+
 ## Measuring it yourself
 
 Open `index.html?perf` and walk to the Welcome Garden, the castle courtyard and the Times village. On a desktop GPU, compare fps, GPU ms and draw calls with the tables above. Then turn Settings → Limit frame rate off to see the uncapped figures on a fast screen.
