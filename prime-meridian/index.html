@@ -594,9 +594,9 @@ const ROOMS=[
     {type:'bond',W:7,H:7,target:100,minRegions:5,maxPer:3,minTiles:12,wind:0.6}]},
   {name:'Place Value Castle',topic:'Ordering numbers',scatter:{trees:10,bushes:30},
    // (legVia: the cable into the fifth crosses the moat and comes through the curtain wall well clear of the gatehouse
-   // towers, so it is seen coming down the inside of the wall to the floor; the one into the last takes the short way,
-   // between the sixth panel and the well)
-   legVia:{4:[[-9.4,-36.4],[-9.4,-47.4]],7:[[12.1,-55.4]]},   // (on the cables' half-metre grid)
+   // towers, so it is seen coming down the inside of the wall to the floor. straightLegs: the one into the last runs
+   // dead straight from the seventh panel's post to the last one's, the shortest way, across the king's stroll by the well)
+   legVia:{4:[[-9.4,-36.4],[-9.4,-47.4]]},straightLegs:[7],   // (on the cables' half-metre grid)
    spots:[[-4,-8,'e'],[7,-16,'w'],[-12,-24,'e'],[3.6,-31.8,'w'],[-5,-50,'e'],[10,-52,'w'],[31,-51,'w'],[8.5,-57,'e']],panels:[   // (the seventh stands near the princess on the east side of the courtyard; the last faces the keep, in line with the great
    // sigil and near enough that, as the tower charges, the sigil slides down into view just above it)
     {type:'rank',W:3,H:3,count:3,lo:1,hi:20,minLen:7},
@@ -1549,7 +1549,8 @@ function cableGeos(points){
     for(let k=1;k<=steps;k++){
       if(k===steps||Math.abs(mids[k]-mids[k0])>0.01){
         const sA=k0*st,sB=k*st,sm=(sA+sB)/2,L=sB-sA+0.12,h=mids[k0];
-        out.push(cbox(Math.abs(ux)>0.5?L:0.12,0.05,Math.abs(uz)>0.5?L:0.12,a[0]+ux*sm,h+0.035,a[1]+uz*sm));
+        if(Math.abs(ux)>1e-3&&Math.abs(uz)>1e-3){const g=new THREE.BoxGeometry(L,0.05,0.12);g.rotateY(-Math.atan2(uz,ux));g.translate(a[0]+ux*sm,h+0.035,a[1]+uz*sm);out.push(g)}   // (a slanting stretch: a box turned along it)
+        else out.push(cbox(Math.abs(ux)>0.5?L:0.12,0.05,Math.abs(uz)>0.5?L:0.12,a[0]+ux*sm,h+0.035,a[1]+uz*sm));
         if(k<steps){const h2=mids[k],lo=Math.min(h,h2),hi=Math.max(h,h2);out.push(cbox(0.12,hi-lo+0.05,0.12,a[0]+ux*sB,(lo+hi)/2+0.035,a[1]+uz*sB))}
         k0=k;
       }
@@ -1873,20 +1874,22 @@ const clockFaceTex=canvasTex(512,512,c=>{c.fillStyle='#fffaf0';c.beginPath();c.a
   c.fillStyle='#1d3340';c.textAlign='center';c.textBaseline='middle';c.font=`800 56px ${FD}`;for(let i=1;i<=12;i++){const a=i/12*Math.PI*2;c.fillText(i,256+Math.sin(a)*160,256-Math.cos(a)*160+4)}});
 function archWindow(g,y,w,h,dark){const glass=dark?0x1d2a33:0x355c7d;blk(w,h,0.06,0,y,0.02,glass,g,true);const ag=new THREE.CylinderGeometry(w/2,w/2,0.06,32,1,false,Math.PI/2,Math.PI);ag.rotateX(Math.PI/2);mesh(ag,glass,0,y+h/2,0.02,g,true);
   [-1,1].forEach(sd=>blk(0.09,h,0.12,sd*(w/2+0.04),y,0.05,0xcfc3a8,g));mesh(new THREE.TorusGeometry(w/2+0.045,0.05,10,40,Math.PI),0xcfc3a8,0,y+h/2,0.05,g);blk(w+0.3,0.09,0.2,0,y-h/2-0.04,0.08,0xcfc3a8,g);
-  if(!dark){blk(0.04,h,0.07,0,y,0.05,0xfffaf0,g,true);blk(w,0.04,0.07,0,y,0.05,0xfffaf0,g,true)}}
+  if(!dark){blk(0.04,h+w/2-0.03,0.07,0,y+(w/2-0.03)/2,0.05,0xfffaf0,g,true);blk(w,0.04,0.07,0,y,0.05,0xfffaf0,g,true)}}   // (the upright bar runs on up into the arch, to its top)
 // (lift: Match Maker Market's, whose laser tower stands hidden inside it. the belfry with its bell and the roof above it
-// are one part that rises while the laser charges; an open storey like the belfry (stone piers at the corners and an arch
-// on each side, but no column in the arches) rises with it out of the clock stage, which stays where it is, and the laser
-// rises inside that storey)
+// are one part that rises while the laser charges; two open storeys like the belfry (stone piers at the corners and an
+// arch on each side) come up beneath it out of the clock stage, which stays where it is, one after the other, and the
+// laser rises inside them: its lens in the upper one, its pillar in the lower one)
 const CLOCKT={};
+// (its walls are dressed stone: courses 0.42 m high, the height of the corner stones, of blocks about twice as long)
+const ASHLAR=triPatch(new THREE.MeshStandardMaterial({color:lin(0xe8d6b0),roughness:0.88}),TX.stone,1/(8*0.42),0.035);
 function clockTower(tx,tz,lift){const H=11.8,hands=[],n0=scene.children.length;
-  blk(4.1,0.7,4.1,tx,0.35,tz,0xcfc3a8);blk(3.6,H-0.7,3.6,tx,0.7+(H-0.7)/2,tz,0xe8d6b0);
+  blk(4.1,0.7,4.1,tx,0.35,tz,0xcfc3a8);blk(3.6,H-0.7,3.6,tx,0.7+(H-0.7)/2,tz,ASHLAR);
   [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>{for(let y=0.75,i=0;y<H-0.3;y+=0.42,i++){const wx=i%2?0.62:0.42,wz=i%2?0.42:0.62;blk(wx,0.36,wz,tx+a*(1.83-wx/2),y+0.18,tz+b*(1.83-wz/2),0xcfc3a8)}});
   [4.6,8.1].forEach(y=>blk(3.86,0.2,3.86,tx,y,tz,0xcfc3a8));
   ['s','n','e','w'].forEach(f=>{const n=FACES[f],g=sgroup(tx+n[0]*1.8,0,tz+n[1]*1.8,Math.atan2(n[0],n[1]));archWindow(g,6.2,0.75,1.2);if(f!=='s'&&f!=='e')archWindow(g,3.2,0.7,1.1);
     if(f==='e'){blk(1.15,2.1,0.08,0,1.05+0.7,0.03,0x7a4a2c,g);const ag=new THREE.CylinderGeometry(0.575,0.575,0.08,32,1,false,Math.PI/2,Math.PI);ag.rotateX(Math.PI/2);mesh(ag,0x7a4a2c,0,2.8,0.03,g);mesh(new THREE.TorusGeometry(0.64,0.07,10,40,Math.PI),0xcfc3a8,0,2.8,0.06,g);[-1,1].forEach(sd=>blk(0.13,2.1,0.14,sd*0.64,1.75,0.06,0xcfc3a8,g));mesh(new THREE.SphereGeometry(0.045,16,12),matBrass,0.38,1.75,0.1,g)}});
   // clock stage with four faces
-  blk(3.95,2.5,3.95,tx,H-0.55,tz,0xe8d6b0);[H-1.8,H+0.72].forEach(y=>blk(4.15,0.22,4.15,tx,y,tz,0xcfc3a8));
+  blk(3.95,2.5,3.95,tx,H-0.55,tz,ASHLAR);[H-1.8,H+0.72].forEach(y=>blk(4.15,0.22,4.15,tx,y,tz,0xcfc3a8));
   const cy=H-0.55;
   ['s','n','e','w'].forEach(f=>{const n=FACES[f],g=new THREE.Group();g.position.set(tx+n[0]*1.99,cy,tz+n[1]*1.99);g.rotation.y=Math.atan2(n[0],n[1]);scene.add(g);
     const fc=new THREE.Mesh(new THREE.CircleGeometry(1.0,96),new THREE.MeshBasicMaterial({map:clockFaceTex,toneMapped:false}));g.add(fc);const rim=new THREE.Mesh(new THREE.TorusGeometry(1.03,0.07,12,96),matBrass);g.add(rim);
@@ -1896,9 +1899,9 @@ function clockTower(tx,tz,lift){const H=11.8,hands=[],n0=scene.children.length;
   anims.push(()=>{const mins=DAY.tod*1440,m=mins%60,h=(mins/60)%12;hands.forEach(([hh,mh])=>{mh.rotation.z=-m/60*Math.PI*2;hh.rotation.z=-h/12*Math.PI*2})});
   // belfry: corner piers, open arches, a bell
   const by=H+0.85;blk(3.95,0.2,3.95,tx,by,tz,0xcfc3a8);
-  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>blk(0.75,2.5,0.75,tx+a*1.6,by+1.35,tz+b*1.6,0xe8d6b0));
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>blk(0.75,2.5,0.75,tx+a*1.6,by+1.35,tz+b*1.6,ASHLAR));
   ['s','n','e','w'].forEach(f=>{const n=FACES[f],g=sgroup(tx+n[0]*1.75,0,tz+n[1]*1.75,Math.atan2(n[0],n[1]));mesh(new THREE.TorusGeometry(1.2,0.13,12,48,Math.PI),0xcfc3a8,0,by+1.6,0,g);
-    blk(2.5,0.5,0.32,0,by+2.65,0,0xe8d6b0,g);mesh(new THREE.CylinderGeometry(0.09,0.11,1.5,20),0xcfc3a8,0,by+0.85,0,g);blk(2.5,0.5,0.3,0,by+0.35,0,0xcfc3a8,g)});
+    blk(2.5,0.5,0.32,0,by+2.65,0,ASHLAR,g);blk(2.5,0.5,0.3,0,by+0.35,0,0xcfc3a8,g)});   // (a clear arch over a low parapet on each side)
   const bell=new THREE.Group();bell.position.set(tx,by+2.3,tz);scene.add(bell);
   const bm=new THREE.Mesh(lathe([[0.02,0],[0.18,-0.05],[0.24,-0.25],[0.28,-0.55],[0.42,-0.8],[0.46,-0.86],[0.42,-0.86],[0.3,-0.62],[0,-0.6]],48,40),matBrass);bm.castShadow=true;bell.add(bm);
   const hs=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.14,0.18),M(0x7a4a2c));hs.position.set(tx,by+2.33,tz);scene.add(hs);anims.push(t=>{if(!bell.userData.ring)bell.rotation.x=Math.sin(t*0.8)*0.05});
@@ -1909,20 +1912,23 @@ function clockTower(tx,tz,lift){const H=11.8,hands=[],n0=scene.children.length;
   const vane=new THREE.Group();vane.position.set(tx,by+9.1,tz);scene.add(vane);const va=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.03,0.03),matBrass);vane.add(va);const vt=new THREE.Mesh(new _G.Cone(0.08,0.2,16),matBrass);vt.rotation.z=-Math.PI/2;vt.position.x=0.5;vane.add(vt);
   const vf=new THREE.Mesh(new THREE.PlaneGeometry(0.28,0.22),new THREE.MeshStandardMaterial({color:lin(0xc9a24a),side:THREE.DoubleSide,metalness:0.35,roughness:0.35}));vf.position.x=-0.42;vane.add(vf);
   anims.push(t=>{vane.rotation.y=Math.sin(t*0.13)*0.8});
-  if(lift){const UP=new THREE.Group();UP.userData.pc=BCTX;const bx=new THREE.Box3(),mv=[],D=2.6,cut=by-0.15;scene.updateMatrixWorld(true);
+  if(lift){const UP=new THREE.Group();UP.userData.pc=BCTX;const bx=new THREE.Box3(),mv=[],Ds=2.6,cut=by-0.15;scene.updateMatrixWorld(true);
     for(let i=n0;i<scene.children.length;i++){const o=scene.children[i];bx.setFromObject(o);if(!bx.isEmpty()&&bx.min.y>=cut)mv.push(o)}
     scene.add(UP);mv.forEach(o=>UP.add(o));
-    // the open storey, D tall, under the belfry floor: hidden inside the clock stage while the top is down (a little narrower
-    // than the stage, so nothing of it shows through the stage's walls), it comes up out of the stage with the top
-    {const y0=by-D,PW=0.66,PO=1.89-PW/2;
-     [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>blk(PW,D,PW,tx+a*PO,y0+D/2,tz+b*PO,0xe8d6b0,UP));
-     ['s','n','e','w'].forEach(f=>{const n=FACES[f],g=new THREE.Group();g.position.set(tx+n[0]*1.72,0,tz+n[1]*1.72);g.rotation.y=Math.atan2(n[0],n[1]);UP.add(g);
-       mesh(new THREE.TorusGeometry(1.16,0.12,12,48,Math.PI),0xcfc3a8,0,y0+D-1.42,0,g);blk(2.5,0.42,0.3,0,y0+D-0.24,0,0xe8d6b0,g);
-       [-1,1].forEach(sd=>blk(0.16,D-1.42,0.24,sd*1.16,y0+(D-1.42)/2,0,0xcfc3a8,g))})}   // (the arch's jambs down to the floor)
-    // (its fixed parts merged into a few meshes; the bell and the vane stay as they are, to move)
+    // two open storeys, each Ds tall and alike (stone piers at the corners and a clear arch on each side, like the belfry),
+    // one under the other beneath the belfry floor. while the top is down the upper one hides in the clock stage and the
+    // lower one in the shaft below it; the top comes up in two lifts, the first bringing the upper storey out of the clock
+    // stage, the second the lower one. both are a little narrower than the shaft, so nothing of them shows through its walls
+    const storey=(par,y0)=>{const PW=0.62,PO=1.74-PW/2;
+      [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>blk(PW,Ds,PW,tx+a*PO,y0+Ds/2,tz+b*PO,ASHLAR,par));
+      ['s','n','e','w'].forEach(f=>{const n=FACES[f],g=new THREE.Group();g.position.set(tx+n[0]*1.6,0,tz+n[1]*1.6);g.rotation.y=Math.atan2(n[0],n[1]);par.add(g);
+        mesh(new THREE.TorusGeometry(1.0,0.11,12,48,Math.PI),0xcfc3a8,0,y0+1.2,0,g);blk(2.3,0.4,0.26,0,y0+Ds-0.2,0,ASHLAR,g);blk(2.36,0.12,0.3,0,y0+0.06,0,0xcfc3a8,g);
+        [-1,1].forEach(sd=>blk(0.14,1.2,0.22,sd*1.0,y0+0.6,0,0xcfc3a8,g))})};   // (the arch's jambs down to the floor)
+    storey(UP,by-Ds);storey(UP,by-2*Ds);
+    // (their fixed parts merged into a few meshes; the bell and the vane stay as they are, to move)
     const anim=new Set([bell,vane]),ST=new THREE.Group();UP.children.slice().forEach(o=>{if(!anim.has(o))ST.add(o)});UP.add(ST);mergeDeep(ST,true);
     UP.traverse(o=>{if(o.isMesh)o.userData.liftPart=1});   // (the beam is never "blocked" by it: by the time it fires, it shines out through an arch)
-    Object.assign(CLOCKT,{x:tx,z:tz,up:UP,bell,D,floor:by})}
+    Object.assign(CLOCKT,{x:tx,z:tz,up:UP,bell,D:2*Ds,floor:by})}
   colBox(tx-2.05,tx+2.05,tz-2.05,tz+2.05);reserve(tx,tz,4);reserve(tx,tz+4.2,2);RS()}
 
 // ---- tall tower windmill ----
@@ -2497,7 +2503,7 @@ function sundial(x,z){const y0=heightAt(x,z);if(y0<0.29){mesh(new THREE.Cylinder
 const MAYPOLE={};
 function maypole(x,z){const H=6.2;mesh(new THREE.CylinderGeometry(0.08,0.13,H,24),0xfffaf0,x,H/2,z);mesh(new THREE.SphereGeometry(0.2,20,14),matBrass,x,H+0.12,z);
   const top=new THREE.Group();top.position.set(x,H-0.3,z);scene.add(top);MAYPOLE.top=top;MAYPOLE.x=x;MAYPOLE.z=z;const wr=new THREE.Mesh(new _G.Tor(0.42,0.09,10,40),M(0x4a9446));wr.rotation.x=Math.PI/2;top.add(wr);
-  MAYPOLE.H=H;[0xff6b57,0xffd23f,0x3d7cc9,0x7cc35a,0xb48cff,0xff9ecf].forEach((c,i)=>{const a0=i/6*Math.PI*2,pts=[],drop=i?H-1.4:H-0.3-0.79,reach=i?2.5:2.43;for(let k=0;k<=14;k++){const t=k/14,a=a0+t*0.7,r=0.42+t*reach;pts.push([Math.cos(a)*r,-t*drop-Math.sin(t*Math.PI)*0.35,Math.sin(a)*r])}
+  MAYPOLE.H=H;[0xff6b57,0xffd23f,0x3d7cc9,0x7cc35a,0xb48cff,0xff9ecf].forEach((c,i)=>{const a0=i/6*Math.PI*2,pts=[],drop=H-0.3-0.79,reach=2.43;for(let k=0;k<=14;k++){const t=k/14,a=a0+t*0.7,r=0.42+t*reach;pts.push([Math.cos(a)*r,-t*drop-Math.sin(t*Math.PI)*0.35,Math.sin(a)*r])}
     const m=new THREE.Mesh(tube(pts,0.035,40),dbl(c,{roughness:0.8}));m.castShadow=true;top.add(m)});
   anims.push((t,dt)=>{top.rotation.y+=dt*0.35});colCirc(x,z,0.35);reserve(x,z,3.2)}
 // the Even Pond, whose middle the Odd and Even Pond laser tower stands in, on a little raised platform (see innerWall)
@@ -3673,9 +3679,9 @@ function giantButterfly(x,y,z,ry,tex,fly){tex=tex||bflyTex;const g=new THREE.Gro
 // river otters, sculpted: a long supple body (chest, belly, hips) with short legs and big webbed hind feet, a thick
 // tapering tail, and a flat broad head with a whiskery muzzle, chin and tiny ears. dark glossy wet fur on the back,
 // pale cream throat, chest and chin, a black nose, shiny eyes and long white whiskers.
-// 'back' floats belly-up holding a pebble and drifts in slow circles, 'swim' paddles a loop with its head up,
+// 'back' floats belly-up, paws folded on its chest (some hold a pebble in both) and drifts in slow circles, 'swim' paddles a loop with its head up,
 // 'sit' stands up on the bank like a periscope and looks around
-const otterM={pb:new THREE.MeshStandardMaterial({color:lin(0x9aa3a8),roughness:0.4})};
+const otterM={st:new THREE.MeshStandardMaterial({color:lin(0x7a7469),roughness:0.78})};   // (st: the river pebble a floating otter holds)
 // fur: every guard hair catches the light a little differently, and the coat lies in faint streaks along the body
 function otFur(c,x,y,z){const h=hash3(Math.floor(x/0.007),Math.floor(y/0.007),Math.floor(z/0.007));c.multiplyScalar(0.95+0.1*h);const st=Math.sin(z*230+Math.sin(x*70)*2.2+y*40);c.multiplyScalar(1-0.05*Math.max(0,st))}
 const OTTER=(()=>{const DK=0x24170e,MD=0x3d2819,LT=0xb08d68;
@@ -3713,6 +3719,18 @@ const OTTER=(()=>{const DK=0x24170e,MD=0x3d2819,LT=0xb08d68;
       {t:'e',c:[s*0.04,0.445,0.13],r:[0.032,0.03,0.024],col:DK,k:0.02}]),
     {t:'c',a:[0,0.12,-0.1],b:[0,0.045,-0.22],ra:0.08,rb:0.062,col:MD,k:0.05},{t:'c',a:[0,0.045,-0.22],b:[0,0.03,-0.38],ra:0.062,rb:0.042,col:MD,k:0.04},
     {t:'c',a:[0,0.03,-0.38],b:[0.04,0.022,-0.52],ra:0.042,rb:0.022,col:DK,k:0.04},{t:'c',a:[0.04,0.022,-0.52],b:[0.09,0.018,-0.6],ra:0.022,rb:0.006,col:DK,k:0.03}],{h:0.0048,blend:0.015,paint:paintUp});
+  // floating on its back: belly up and half under water, its head raised to look along its tummy (see otterModel), its
+  // forearms folded in so the paws, curled, meet on its chest (where some of them hold a pebble in both), and its big webbed
+  // hind feet held up out of the water. pale throat and chest, darker underneath
+  const back=sculpt([{t:'e',c:[0,0,0.17],r:[0.13,0.12,0.19],col:MD,k:0.06},{t:'e',c:[0,-0.005,-0.02],r:[0.145,0.125,0.2],col:MD,k:0.08},{t:'e',c:[0,0,-0.22],r:[0.135,0.115,0.17],col:MD,k:0.08},
+    {t:'e',c:[0,0.03,0.33],r:[0.1,0.095,0.12],col:MD,k:0.07},{t:'e',c:[0,0.01,-0.36],r:[0.08,0.065,0.1],col:MD,k:0.05},
+    ...[-1,1].flatMap(s=>[{t:'e',c:[s*0.1,0.03,0.24],r:[0.055,0.06,0.065],col:MD,k:0.05},{t:'c',a:[s*0.112,0.05,0.235],b:[s*0.108,0.118,0.2],ra:0.04,rb:0.034,col:MD,k:0.03},
+      {t:'c',a:[s*0.108,0.118,0.2],b:[s*0.052,0.15,0.19],ra:0.034,rb:0.028,col:MD,k:0.03},{t:'e',c:[s*0.042,0.155,0.188],r:[0.026,0.03,0.033],rot:[0.25,0,s*0.35],col:DK,k:0.02},
+      ...[0,1,2,3].map(k=>({t:'e',c:[s*0.03,0.178,0.168+k*0.013],r:[0.009,0.009,0.008],col:DK,k:0.006})),   // (the curled fingers' knuckles)
+      {t:'e',c:[s*0.088,0.02,-0.22],r:[0.068,0.08,0.095],col:MD,k:0.06},{t:'c',a:[s*0.095,0.065,-0.265],b:[s*0.1,0.15,-0.305],ra:0.042,rb:0.032,col:MD,k:0.03},
+      {t:'e',c:[s*0.105,0.205,-0.33],r:[0.052,0.085,0.016],rot:[-0.45,s*0.2,0],col:DK,k:0.02},
+      ...[0,1,2,3,4].map(k=>({t:'e',c:[s*0.105+(k-2)*0.02,0.282-Math.abs(k-2)*0.012,-0.368],r:[0.011,0.018,0.01],rot:[-0.45,0,0],col:DK,k:0.008}))])],
+    {h:0.0048,blend:0.015,paint:(c,x,y,z,nx,ny,nz)=>{mixC(c,DK,sstep(0.1,0.7,-ny)*0.6);mixC(c,LT,sstep(0.22,0.36,z)*sstep(-0.3,0.3,ny)*0.85);otFur(c,x,y,z)}});
   const head=sculpt([{t:'e',c:[0,0.02,-0.01],r:[0.1,0.078,0.105],col:MD,k:0.03},{t:'e',c:[0,-0.005,0.085],r:[0.072,0.052,0.07],col:MD,k:0.04},
     ...[-1,1].map(s=>({t:'e',c:[s*0.033,-0.012,0.12],r:[0.038,0.032,0.032],col:LT,k:0.02})),{t:'e',c:[0,-0.04,0.06],r:[0.05,0.026,0.05],col:LT,k:0.03},
     {t:'e',c:[0,-0.045,-0.06],r:[0.09,0.09,0.09],col:MD,k:0.04},...[-1,1].map(s=>({t:'e',c:[s*0.08,0.07,-0.03],r:[0.022,0.02,0.012],col:DK,k:0.015}))],
@@ -3721,18 +3739,22 @@ const OTTER=(()=>{const DK=0x24170e,MD=0x3d2819,LT=0xb08d68;
   partAdder(G)(S(1),0x0c0a08,0,0.012,0.15,0.027,0.017,0.015);[-1,1].forEach(s=>{partAdder(E)(S(0.016),0,s*0.055,0.04,0.07);partAdder(H)(S(0.0045),0,s*0.059,0.047,0.083);
     for(let k=0;k<6;k++){const a=-0.5+k*0.2,L=0.11+k%2*0.03;partAdder(W)(tube([[s*0.05,-0.01+k*0.004,0.125],[s*(0.05+L*0.55),-0.012+a*0.05,0.13+L*0.15],[s*(0.05+L),-0.025+a*0.09,0.11+L*0.12]],0.0014,10),0xf2ece0)}});
   const shell=(()=>{const g=new _G.Sph(0.045,20,10,0,Math.PI*2,0,Math.PI/2),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),a=Math.atan2(z,x);p.setY(i,p.getY(i)*0.45*(1+0.08*Math.cos(a*14)))}g.computeVertexNormals();const A=[];partAdder(A)(g,0xf2d6c4);return partsGeo(A)})();
-  return{body,tail,chair,stand,head,shell,nose:partsGeo(G),wh:partsGeo(W),eyes:partsGeo(E),hi:partsGeo(H),
+  return{body,tail,chair,stand,back,head,shell,nose:partsGeo(G),wh:partsGeo(W),eyes:partsGeo(E),hi:partsGeo(H),
     mat:triPatch(new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:0.58,clearcoat:0.12,clearcoatRoughness:0.6,sheen:new THREE.Color(0.45,0.36,0.26)}),TX2.fur,36,0.008,true)}})();
-// pose: 'flat' (on all fours, swimming or floating), 'chair' (sitting on a seat) or 'stand' (up on its hind legs)
+// pose: 'flat' (on all fours, swimming), 'back' (floating on its back), 'chair' (sitting on a seat) or 'stand' (up on its hind legs)
 function otterModel(pose){const g=new THREE.Group(),add=(geo,mat,p)=>{const m=new THREE.Mesh(geo,mat);m.castShadow=mat!==hiMat;p.add(m);return m};pose=pose||'flat';
-  add(pose==='chair'?OTTER.chair:pose==='stand'?OTTER.stand:OTTER.body,OTTER.mat,g);
-  const head=new THREE.Group();head.position.set(...(pose==='chair'?[0,0.555,-0.03]:pose==='stand'?[0,0.685,0.02]:[0,0.06,0.42]));g.add(head);
-  add(OTTER.head,OTTER.mat,head);add(OTTER.nose,glossMat,head);add(OTTER.wh,partMat,head);add(OTTER.eyes,eyeMat,head);add(OTTER.hi,hiMat,head);
-  let tail=null;if(pose==='flat'){tail=new THREE.Group();tail.position.set(0,-0.005,-0.34);g.add(tail);add(OTTER.tail,OTTER.mat,tail)}
+  add(pose==='chair'?OTTER.chair:pose==='stand'?OTTER.stand:pose==='back'?OTTER.back:OTTER.body,OTTER.mat,g);
+  const head=new THREE.Group();head.position.set(...(pose==='chair'?[0,0.555,-0.03]:pose==='stand'?[0,0.685,0.02]:pose==='back'?[0,0.08,0.4]:[0,0.06,0.42]));g.add(head);
+  // (on its back its head is raised, its face turned up and along its tummy towards its feet; head turns it from side to side)
+  let hp=head;if(pose==='back'){hp=new THREE.Group();hp.rotation.set(-0.46,Math.PI,0,'YXZ');head.add(hp)}
+  add(OTTER.head,OTTER.mat,hp);add(OTTER.nose,glossMat,hp);add(OTTER.wh,partMat,hp);add(OTTER.eyes,eyeMat,hp);add(OTTER.hi,hiMat,hp);
+  let tail=null;if(pose==='flat'||pose==='back'){tail=new THREE.Group();tail.position.set(0,-0.005,-0.34);if(pose==='back')tail.rotation.z=Math.PI;g.add(tail);add(OTTER.tail,OTTER.mat,tail)}
   if(pose==='chair'){const sh=add(OTTER.shell,glossMat,g);sh.position.set(0,0.3,0.17);sh.rotation.x=-1.2}
   return{g,head,tail}}
-function otter(cx,cz,mode,ph,ry,bench){const pose=mode==='bench'?'chair':mode==='sit'?'stand':'flat',{g,head,tail}=otterModel(pose);scene.add(g);g.scale.setScalar(pose==='chair'?1.0:pose==='stand'?1.15:1.25);g.rotation.order='YXZ';if(ry)g.rotation.y=ry;
-  if(mode==='back'){g.rotation.z=Math.PI;head.rotation.x=0.5;const pb=new THREE.Mesh(new _G.Sph(0.035,12,8),otterM.pb);pb.position.set(0,-0.15,0.2);pb.scale.set(1.3,0.6,1);g.add(pb)}
+function otter(cx,cz,mode,ph,ry,bench){const pose=mode==='bench'?'chair':mode==='sit'?'stand':mode==='back'?'back':'flat',{g,head,tail}=otterModel(pose);scene.add(g);g.scale.setScalar(pose==='chair'?1.0:pose==='stand'?1.15:1.25);g.rotation.order='YXZ';if(ry)g.rotation.y=ry;
+  // (on its back: with o.stone it holds a pebble on its chest in both paws, otherwise its paws are just folded there)
+  // (and it floats a little head-up, its chest and head riding higher than its hips)
+  if(mode==='back'){g.rotation.x=-0.12;if(bench&&bench.stone){const pb=new THREE.Mesh(new _G.Sph(0.04,18,12),otterM.st);pb.position.set(0,0.16,0.19);pb.scale.set(1.25,0.78,1.02);pb.rotation.set(-0.2,0.3,0.12);pb.castShadow=true;g.add(pb)}}
   if(mode==='sit'){g.position.set(cx,0,cz);colCirc(cx,cz,0.3);anims.push(t=>{head.rotation.y=Math.sin(t*0.7+ph)*0.9;head.rotation.x=Math.sin(t*0.5+ph)*0.12});return}
   if(mode==='bench'){const b=bench,by=Math.atan2(b.n[0],b.n[1]),tx=Math.cos(by),tz=-Math.sin(by);g.rotation.y=by;g.position.set(b.x+tx*0.55-b.n[0]*0.08,b.y+0.485,b.z+tz*0.55-b.n[1]*0.08);
     // it looks about, and now and then turns its head to look at you while you sit on the same bench
@@ -3741,7 +3763,7 @@ function otter(cx,cz,mode,ph,ry,bench){const pose=mode==='bench'?'chair':mode===
       head.rotation.y+=(want-head.rotation.y)*Math.min(1,dt*3);head.rotation.x=look?-0.1:Math.sin(t*0.37+ph)*0.08});return}
   RIPPLERS.push({o:g.position});
   anims.push((t,dt)=>{const a=t*(mode==='swim'?0.32:0.12)+ph;
-    if(mode==='back'){g.position.set(cx+Math.cos(a)*0.7,0.07+Math.sin(t*1.6+ph)*0.015,cz+Math.sin(a)*0.35);g.rotation.y=a*1.5;tail.rotation.y=Math.sin(t*1.2+ph)*0.3;head.rotation.y=Math.sin(t*0.5+ph)*0.3}
+    if(mode==='back'){g.position.set(cx+Math.cos(a)*0.7,0.095+Math.sin(t*1.6+ph)*0.015,cz+Math.sin(a)*0.35);g.rotation.y=a*1.5;g.rotation.z=Math.sin(t*0.9+ph)*0.05;tail.rotation.y=Math.sin(t*1.2+ph)*0.3;head.rotation.y=Math.sin(t*0.5+ph)*0.3}
     else{const x=cx+Math.cos(a)*5,z=cz+Math.sin(a)*1.6;g.position.set(x,Math.sin(t*3)*0.01,z);g.rotation.y=Math.atan2(-Math.sin(a)*5,Math.cos(a)*1.6);tail.rotation.y=Math.sin(t*5)*0.35;head.rotation.x=-0.15}})}
 function buildRiver(gz,o){const c=gz-GAP/2,hw=3.4,L=hw+1.8,H=0.85,deck=o.stone?0xd8cbb0:0xb98a5a;
   // the river starts in its spring at the foot of the hill (it ends there, inside the spring's ring of stones and its sandy
@@ -3768,13 +3790,18 @@ function buildRiver(gz,o){const c=gz-GAP/2,hw=3.4,L=hw+1.8,H=0.85,deck=o.stone?0
   reserve(0,c,L+1.5);if(o.stone)reserve(12,c,hw+1);
   paths([[[0,gz-0.6],[0,c+L-0.2]],[[0,c-L+0.2],[0,gz-GAP+0.6]]],3);
   for(let i=0;i<90;i++){const x=-AW+1+RS()*(AW*2-2),side=RS()<0.5?1:-1,z=c+side*(hw+0.1+(RS()-0.5)*0.5);if(Math.abs(x)<3.5||(o.stone&&Math.abs(x-12)<1.5))continue;const h=0.8+RS()*0.7;INST.reed.push({x,y:0,z,s:1,sy:h});if(RS()<0.35)INST.cattail.push({x,y:h,z,s:1})}
-  for(let i=0;i<26;i++){const x=-AW+2+RS()*(AW*2-4),z=c+(RS()-0.5)*(hw*2-1.5);if(Math.abs(x)<3||(o.stone&&Math.abs(x-12)<1.5))continue;INST.lily.push({x,y:0.085,z,s:0.6+RS()*0.5,ry:RS()*6,c:i%5===0?0xff9ecf:0x4f9a3f})}
+  // (Otter Stream's otters floating on their backs, as [x, offset from the middle of the river, holding a pebble]: far
+  // enough apart, and clear of the ducks' and the swimming otters' loops, that nothing ever drifts into them, and with no
+  // lily pads under them)
+  const OTB=o.name==='Otter Stream'?[[-23,0.6,1],[-26.5,-1.0,0],[5,-1.9,1],[28,2.0,0]]:[];
+  for(let i=0;i<26;i++){const x=-AW+2+RS()*(AW*2-4),z=c+(RS()-0.5)*(hw*2-1.5);if(Math.abs(x)<3||(o.stone&&Math.abs(x-12)<1.5))continue;const ls=0.6+RS()*0.5,lr=RS()*6;
+    if(OTB.some(([ox,dz])=>Math.hypot(x-ox,z-c-dz)<1.9))continue;INST.lily.push({x,y:0.085,z,s:ls,ry:lr,c:i%5===0?0xff9ecf:0x4f9a3f})}
   duck(-12,c,8,1.4,0,0.18,'mallard',1.1);duck(-12,c,8,1.4,0.4,0.18,'white',1);duck(o.stone?20:13,c,o.stone?4:7,1.3,2,-0.2,'mallard',1);duck(o.stone?20:13,c,o.stone?4:7,1.3,2.3,-0.2,'duckling',0.55);
   [[-8,1],[-18,-1],[8,-1],[19,1]].forEach(([x,s])=>addTree(x,c+s*(hw+3.2),{type:'round',big:1.25,c:0x7cb35a,s:1.3}));
   bench(5.5,c+hw+1.9,'n');bench(-6.5,c-hw-1.9,'s');lamp(2.4,c+L+0.6);lamp(-2.4,c-L-0.6);
   if(o.name==='Kingfisher Creek'){kingfisher(1.75,H+0.95,c+0.7,Math.PI/2);kingfisher(1.75,H+0.95,c+0.22,Math.PI/2,1);kingfisher(1.75,H+0.95,c-0.12,Math.PI/2+0.25,1);kingfisher(-1.75,H+0.95,c-0.8,Math.PI/2)}
-  if(o.name==='Otter Stream'){otter(-23,c+0.6,'back',0);otter(-21.6,c-0.4,'back',1.4);otter(21,c,'swim',0);otter(9.5,c-hw-0.9,'sit',0);
-    otter(-9,c+0.3,'swim',2.6);otter(12.5,c-1.1,'back',0.7);otter(26,c+1.2,'back',3.3);otter(-16,c+hw+0.9,'sit',1.2,Math.PI)}
+  if(o.name==='Otter Stream'){OTB.forEach(([x,dz,st],i)=>otter(x,c+dz,'back',[0,1.4,0.7,3.3][i],0,st?{stone:1}:null));otter(21,c,'swim',0);otter(9.5,c-hw-0.9,'sit',0);
+    otter(-9,c+0.3,'swim',2.6);otter(-16,c+hw+0.9,'sit',1.2,Math.PI)}
 }
 // natural rose colours, one kind per arch: deep red, soft pink, white, yellow, coral, crimson, blush and peach
 const ROSEC=[[0xa8102a,0xb81530],[0xf28aac,0xf59cb9],[0xfaf4ea,0xf6efe0],[0xf5cc3a,0xf7d65a],[0xf27a4e,0xf48a5e],[0xd31e3c,0xdc2c48],[0xf8c3cf,0xf4b3c3],[0xf6b48c,0xf8c29c]];
@@ -4279,8 +4306,11 @@ function drawMarker(M){const c=M.ctx,a=PROG.area(M.id),n=a.puzzles.filter(q=>PRO
 function innerWall(r){const id=AREA_OF_ROOM[r],th=WALLTHEME[ROOMS[r].key]||'hedge',z0=z0s[r],zBot=z0-AREA,R=mulberry32(r*31+7);
   // the wall runs unbroken along the place's hill side (there is no shortcut gate: the way to Meridian Hill is the spoke path),
   // in stretches between anything already standing on its line, and over no water
+  // (where a stretch stops at one of the castle's round towers it runs on into the tower, so no slit is left between them)
+  const TWR=th==='castle'?colliders.filter(c=>c.t==='circ'&&c.on!==false&&c.r>1.5&&Math.abs(c.x-XW)<0.9&&c.z<z0+4&&c.z>zBot-4):[];
   let a=null;for(let z=z0;z>=zBot-0.01;z-=0.5){const free=!lineBusy(r,XW-0.6,XW+0.6,z-0.25,z+0.25),last=z-0.5<zBot-0.01;
-    if(free&&a===null)a=z;if(a!==null&&(!free||last)){const b=free?z:z+0.5;if(a-b>=0.9){const len=a-b,zc=(a+b)/2;wallSeg(sgroup(XW,0,zc,Math.PI/2),len,th,R);colBox(XW-0.6,XW+0.6,b,a);for(let q=b;q<=a;q+=1)reserve(XW,q,1)}a=null}}
+    if(free&&a===null)a=z;if(a!==null&&(!free||last)){let b=free?z:z+0.5;for(const c of TWR){if(c.z<b&&b-(c.z+c.r)<1.2)b=Math.min(b,c.z+1.2);if(c.z>a&&c.z-c.r-a<1.2)a=Math.max(a,c.z-1.2)}
+      if(a-b>=0.9){const len=a-b,zc=(a+b)/2;wallSeg(sgroup(XW,0,zc,Math.PI/2),len,th,R);colBox(XW-0.6,XW+0.6,b,a);for(let q=b;q<=a;q+=1)reserve(XW,q,1)}a=null}}
   const col=AREA_COL[id]||0xb98a5a;   // (the place's colour: its laser and lamps)
   // the laser tower: on open ground a few steps from the place's last panel (near it, never right beside it). that panel's
   // cable runs to its foot. how tall it grows is settled once the island is put together (buildTowers, after assemble)
@@ -4294,6 +4324,8 @@ function innerWall(r){const id=AREA_OF_ROOM[r],th=WALLTHEME[ROOMS[r].key]||'hedg
       const s=Math.abs(d-6.5)*0.5+Math.abs(Math.acos(Math.max(-1,Math.min(1,ux*bx+uz*bz)))-0.7)*1.4;
       if(!best||s<best.s)best={s,x,z,ux:-ux,uz:-uz}}}
    if(best&&id==='castle'){best.x=12;best.z=z0-64}   // (the castle's tower stands where its beam runs through the great sigil: see buildTowers)
+   // (Windmill Hill's stands right behind its last panel, between the pumpkin field and the place's end wall)
+   if(id==='windmill'){const tx=-12,tz=z0-65.45,dx=p.pos.x-tx,dz=p.pos.z-tz,l=Math.hypot(dx,dz)||1;best={s:0,x:tx,z:tz,ux:dx/l,uz:dz/l}}
    if(id==='times'&&TIMESHOUSE.hatch){best={s:0,x:TIMESHOUSE.tx,z:TIMESHOUSE.tz,ux:1,uz:0,inHouse:1}}   // (inside the house, right behind the last panel on its wall: see towerExtras)
    // Match Maker Market's stands hidden inside the clock tower; its cable goes in through the tower's wall on the panel's side
    if(id==='match'&&CLOCKT.up){const dx=p.pos.x-CLOCKT.x,dz=p.pos.z-CLOCKT.z,l=Math.hypot(dx,dz)||1;best={s:0,x:CLOCKT.x,z:CLOCKT.z,ux:dx/l,uz:dz/l,inClock:1}}
@@ -4541,6 +4573,10 @@ function layCables(){
       // island: one span from a post behind the one panel to a post behind the next, coming in square to the next panel's
       // back so that post stands right behind it)
       if(room.spanLegs&&room.spanLegs.includes(q+1)){const pts=[[ea[0],ea[1]]];if(eb[2])pts.push([eb[0]+eb[2][0]*1.6,eb[1]+eb[2][1]*1.6]);pts.push([eb[0],eb[1]]);legs.push(spanCable(pts));legPts.push(pts);legLv.push(0);legCells.push(null);continue}
+      // (a leg the place lays dead straight, post to post, along the ground: the cells under it are taken)
+      if(room.straightLegs&&room.straightLegs.includes(q+1)){const pts=[[ea[0],ea[1]],[eb[0],eb[1]]],len=Math.hypot(eb[0]-ea[0],eb[1]-ea[1]);
+        for(let u=0;u<=len;u+=CG/2){const x=ea[0]+(eb[0]-ea[0])*u/len,z=ea[1]+(eb[1]-ea[1])*u/len;used[cellOf(x,z)]=1;reserve(x,z,0.3)}
+        legs.push(spanCable(pts));legPts.push(pts);legLv.push(0);legCells.push(null);continue}
       // (a leg the place routes through waypoints: each stretch found on the grid if it can be, otherwise straight)
       if(room.legVia&&room.legVia[q+1]){const W=[ea,...room.legVia[q+1].map(v=>[v[0],z0+v[1],null]),eb];let all=[];
         for(let w=0;w<W.length-1;w++){const [c]=tryLeg(W[w],W[w+1],3),A=[W[w][0],W[w][1]],B=[W[w+1][0],W[w+1][1]];let seg;if(c){c.forEach(k=>used[k]=1);seg=toPts(c,A,B)}else seg=route(A,B,'xz');all=all.length?all.concat(seg.slice(1)):seg}
@@ -5649,7 +5685,7 @@ function addScarf(m){const mat=new THREE.MeshStandardMaterial({map:stripeFlat(pi
   const e=new THREE.Mesh(new THREE.BoxGeometry(0.11,0.28,0.04),mat);e.position.set(0.09,0.38,0.2);e.rotation.set(0.2,0,0.25);e.castShadow=true;m.add(e)}
 function critters(kind,n,zTop,zBot,sc,scarf,variant){const a={x0:-AW+1.5,x1:AW-1.5,z0:zTop-1.5,z1:zBot+1.5};let made=0;
   for(let k=0;k<200&&made<n;k++){const x=a.x0+RS()*(a.x1-a.x0),z=a.z1+RS()*(a.z0-a.z1);if(!critOK(x,z,a)||!flatAt(x,z,0.5))continue;critter(kind,x,z,a,sc*(0.85+RS()*0.3),scarf,variant);made++}}
-[[['sprout',4],['puffle',3]],[['embertail',3],['hopbun',2,0,undefined,'farmer #3d7cc9'],['sprout',2,0,undefined,'farmer #2f9d6a']],[['splashy',5],['sprout',2]],[],[['hopbun',4,0,undefined,'pinwheel'],['embertail',2,0,undefined,'pinwheel']],[['pincher',4,0,undefined,'shades'],['splashy',3,0,undefined,'shades']],[['drakelet',3,0,-37,'clown'],['starbit',2,0,-37,'clown']],[['petalpip',4],['sprout',3]],[['frostbun',5],['puffle',2]],[['sprout',3],['hopbun',2],['petalpip',2]]]
+[[['sprout',4],['puffle',3]],[['embertail',1],['hopbun',1,0,undefined,'farmer #3d7cc9'],['sprout',1,0,undefined,'farmer #2f9d6a']],[['splashy',5],['sprout',2]],[],[['hopbun',4,0,undefined,'pinwheel'],['embertail',2,0,undefined,'pinwheel']],[['pincher',4,0,undefined,'shades'],['splashy',3,0,undefined,'shades']],[['drakelet',3,0,-37,'clown'],['starbit',2,0,-37,'clown']],[['petalpip',4],['sprout',3]],[['frostbun',5],['puffle',2]],[['sprout',3],['hopbun',2],['petalpip',2]]]
   .forEach((list,o)=>{const r=ROOMS.findIndex(q=>q.orig===o);list.forEach(([k,n,zt,zb,v])=>critters(k,n,z0s[r]+(zt||0),z0s[r]+(zb!=null?zb:-AREA),1,r===SNOWR,v))});   // the castle's field pets wear clown make-up
 // pets having a swim at Number Bond Beach, each in a stripy rubber ring, paddling slow loops in the sea
 function swimmer(kind,cx,cz,rx,rz,ph,col){const g=new THREE.Group();scene.add(g);const m=happy(critterMesh(kind));m.userData.noWave=true;m.position.y=-0.36;g.add(m);
@@ -5801,7 +5837,7 @@ function fishGeo(kind){if(FISHG[kind])return FISHG[kind];const B={trout:0x7a7a48
       if(Math.abs(z+0.2)<0.04||Math.abs(y)>0.045)mixC(c,BL,0.25)}});return FISHG[kind]=g}
 function fishMesh(kind,sc){const m=new THREE.Mesh(fishGeo(kind),fishMat);m.scale.setScalar(sc||1);m.castShadow=true;scene.add(m);return m}
 const FISH_OBST=[];
-function fishSplash(x,z,big){ripple(x,0.072,z,big?1.2:0.7,1.4);if(!AMB.ready||muted)return;const d=Math.hypot(x-camera.position.x,z-camera.position.z);if(!(d<30))return;SHOT.fishsplash(shotOut(0.07*(1-d/30),0),AC.currentTime,big)}
+function fishSplash(x,z,big){ripple(x,0.072,z,big?1.2:0.7,1.4);if(!AMB.ready||muted)return;const d=sndDW(x,z);if(!(d<30))return;SHOT.fishsplash(shotOut(0.07*(1-d/30),0),AC.currentTime,big)}
 // river fish: brown trout swimming up and down just under the surface; now and then one leaps clear of the water in a
 // short arc (only well away from the bridge, travelling away from it, so a leap can never reach it)
 // (each fish starts where it swims: the island is put together by where things are, and a fish left at the origin until
@@ -6117,13 +6153,14 @@ KIOSKS.forEach((k,j)=>{const cocoa=k.kind==='cocoa',[sx,sz]=k.shop,sh=critterMes
    anims.push(t=>{m.rotation.z=Math.sin(t*1.3)*0.025})}
  if(PLAY.seesaw){ride(PLAY.seesaw,'hopbun','front busy',-1.35,0.07,0,Math.PI/2,0.78);ride(PLAY.seesaw,'splashy','front busy',1.35,0.07,0,-Math.PI/2,0.78)}
  const hr=PLAY.riders.find(q=>q.kind==='horse');if(hr)ride(hr.r,'sprout','front busy',0,0.31,-0.08,0,0.72)}
-// a pet holding the end of the red maypole ribbon in its raised paw, skipping round the pole as the ribbons turn.
-// it rides in the ribbons' turning frame, placed so its paw sits exactly on the ribbon's end
-if(MAYPOLE.top){const T=MAYPOLE.top,sc=1.1,a=0.7,rE=0.42+2.43,E=[Math.cos(a)*rE,-(MAYPOLE.H-0.3)+0.79,Math.sin(a)*rE],ry=Math.atan2(Math.sin(a),-Math.cos(a));
-  const m=happy(critterMesh('sprout','reach'));m.scale.setScalar(sc);T.add(m);m.rotation.y=ry;
-  const pxl=0.31*sc,pyl=0.71*sc,pzl=0.11*sc,ox=pxl*Math.cos(ry)+pzl*Math.sin(ry),oz=-pxl*Math.sin(ry)+pzl*Math.cos(ry);m.position.set(E[0]-ox,E[1]-pyl,E[2]-oz);
-  const col={t:'circ',x:0,z:0,r:0.35,on:true,dyn:true},wp=new THREE.Vector3();colliders.push(col);
-  anims.push(t=>{m.rotation.z=Math.sin(t*6)*0.05;m.getWorldPosition(wp);col.x=wp.x;col.z=wp.z})}
+// a pet holding the end of each maypole ribbon in its raised paw, all six skipping round the pole as the ribbons turn.
+// they ride in the ribbons' turning frame, each placed so its paw sits exactly on its ribbon's end
+if(MAYPOLE.top){const T=MAYPOLE.top,sc=1.1,rE=0.42+2.43,wp=new THREE.Vector3();
+  ['sprout','hopbun','puffle','petalpip','embertail','splashy'].forEach((kind,i)=>{const a=i/6*Math.PI*2+0.7,E=[Math.cos(a)*rE,-(MAYPOLE.H-0.3)+0.79,Math.sin(a)*rE],ry=Math.atan2(Math.sin(a),-Math.cos(a));
+    const m=happy(critterMesh(kind,'reach'));m.scale.setScalar(sc);T.add(m);m.rotation.y=ry;
+    const pxl=0.31*sc,pyl=0.71*sc,pzl=0.11*sc,ox=pxl*Math.cos(ry)+pzl*Math.sin(ry),oz=-pxl*Math.sin(ry)+pzl*Math.cos(ry);m.position.set(E[0]-ox,E[1]-pyl,E[2]-oz);
+    const col={t:'circ',x:0,z:0,r:0.35,on:true,dyn:true};colliders.push(col);
+    anims.push(t=>{m.rotation.z=Math.sin(t*6+i*1.7)*0.05;m.getWorldPosition(wp);col.x=wp.x;col.z=wp.z})})}
 // about a third of the benches have a pet sitting on one end, leaving the middle of the bench free for you
 // while you sit on the same bench, now and then it turns to look at you for a few seconds
 const otterC=z0s[CONN.findIndex(c=>c.name==='Otter Stream')]-AREA-GAP/2,inOtterStream=b=>Math.abs(b.z-otterC)<GAP/2;
@@ -6215,11 +6252,11 @@ const OWL=(()=>{const G=OWLG,g=new THREE.Group();scene.add(g);const P=new THREE.
   return{g,P,head,wings,open,tail,fp:0,target:undefined,fly:false,t:0,dur:1,A:new THREE.Vector3(),B:new THREE.Vector3(),C:new THREE.Vector3(),yaw:0,yawTo:0}})();
 
 function perchFor(p,out){if(!p)return out.set(0,4.45,zF0-15);return out.set(p.pos.x-p.normal.x*0.06,p.pos.y+(PH+0.14)/2,p.pos.z-p.normal.z*0.06)}
-function hoot(){if(!AMB.ready||muted||!OWL.g.visible)return;const d=Math.hypot(OWL.g.position.x-camera.position.x,OWL.g.position.z-camera.position.z);if(d>30)return;const v=0.06*(1-d/30),t=AC.currentTime,o=shotOut(v,0,t);
+function hoot(){if(!AMB.ready||muted||!OWL.g.visible)return;const w=trueWorld(OWL.g,new THREE.Vector3()),d=Math.hypot(w.x-WP.x,w.z-WP.z);if(d>30)return;const v=0.06*(1-d/30),t=AC.currentTime,o=shotOut(v,0,t);
   blip(o,'sine',430,390,t,0.32,['lowpass',900,1],[5,6]);blip(o,'sine',410,360,t+0.42,0.55,['lowpass',900,1],[5,6])}
 const _ov=new THREE.Vector3(),_ov2=new THREE.Vector3();
 anims.push((t,dt)=>{if(!BRIDGE.set)return;const down=PROG.doorOpen('castle_drawbridge')?1:0;if(BRIDGE.init===undefined){BRIDGE.init=1;BRIDGE.set(down);return}
-  if(BRIDGE.t!==down){if(BRIDGE.moving!==down){BRIDGE.moving=down;if(down)gateSound('bridge',0,z0s[RI('castle')]-40.4,4.5)}const E=u=>u*u*(3-2*u);if(BRIDGE.u==null||Math.abs(E(BRIDGE.u)-BRIDGE.t)>1e-4)BRIDGE.u=BRIDGE.t;
+  if(BRIDGE.t!==down){if(BRIDGE.moving!==down){BRIDGE.moving=down;if(down){const w=S2W(0,z0s[RI('castle')]-40.4,null,{});gateSound('bridge',w.x,w.z,4.5)}}const E=u=>u*u*(3-2*u);if(BRIDGE.u==null||Math.abs(E(BRIDGE.u)-BRIDGE.t)>1e-4)BRIDGE.u=BRIDGE.t;
     BRIDGE.u=down?Math.min(1,BRIDGE.u+dt/4.5):Math.max(0,BRIDGE.u-dt/2);BRIDGE.set(E(BRIDGE.u));if(BRIDGE.u===down)BRIDGE.moving=null}});
 OWL.g.visible=false;   // (the owl has flown away: removed)
 anims.push((t,dt)=>{if(!OWL.g.visible)return;const O=OWL,np=nextPanel();
@@ -6410,23 +6447,34 @@ function gsBuf(kind,D){const key=kind+'|'+D;if(GSND[key])return GSND[key];const 
   // two soft early reflections give it the body of an outdoor space, then fade the very end
   const out=new Float32Array(N),d1=Math.floor(0.027*sr),d2=Math.floor(0.046*sr);let pk=0;for(let n=0;n<N;n++){out[n]=mix[n]+(n>=d1?mix[n-d1]*0.16:0)+(n>=d2?mix[n-d2]*0.09:0);pk=Math.max(pk,Math.abs(out[n]))}
   const buf=AC.createBuffer(1,N,sr),ch=buf.getChannelData(0),sc=pk>0.95?0.95/pk:1;for(let n=0;n<N;n++)ch[n]=out[n]*sc*Math.min(1,(N-n)/(0.2*sr));return GSND[key]=buf}
-function gateSound(kind,x,z,D){if(!AMB.ready||muted)return;const dx=(x||0)-camera.position.x,dz=(z||0)-camera.position.z,d=Math.hypot(dx,dz),vol=1.1*Math.pow(Math.max(0,1-d/55),1.5);if(vol<0.02)return;
+function gateSound(kind,x,z,D){if(!AMB.ready||muted)return;const dx=(x||0)-WP.x,dz=(z||0)-WP.z,d=Math.hypot(dx,dz),vol=1.1*Math.pow(Math.max(0,1-d/55),1.5);if(vol<0.02)return;
   const ry=camera.rotation.y,pan=d<1?0:(dx*Math.cos(ry)-dz*Math.sin(ry))/d,src=AC.createBufferSource();src.buffer=gsBuf(kind,D);src.connect(shotOut(vol,pan));src.start(AC.currentTime+0.02)}
 // how far inside a place's band of the island the listener is: silent half a metre outside its gate, full once 1.5 m in
 const zoneF=(Z,cz)=>Math.max(0,Math.min(1,(Math.min(Z[0]-cz,cz-Z[1])+0.5)/2));
+// (each piece of the island has its own frame, turned from its neighbours', so two frames disagree near the line between
+// pieces, by metres. so a sound is measured in the frame of the piece it is in, against where you really are in that same
+// frame, and its direction is worked out in the world: a fountain just inside a gate is as far away as it really is,
+// whether you stand outside the gate or in)
+const _sq={},_sw2={},_sd={};
+// how far you really are from a point given in strip coordinates (in the frame of the piece its z falls in): a sound
+// made by an animation is measured in the world, never between two pieces' frames
+function sndDW(x,z){S2W(x,z,null,_sd);return Math.hypot(_sd.x-WP.x,_sd.z-WP.z)}
 function ambUpdate(dt,ts){if(!AMB.ready)return;
-  const cx=camera.position.x,cz=camera.position.z,ry=camera.rotation.y,cr=Math.cos(ry),sr=Math.sin(ry),now=AC.currentTime;
-  const panOf=(ax,az)=>{const dx=ax-cx,dz=az-cz,d=Math.hypot(dx,dz);return d<0.6?0:(dx*cr-dz*sr)/d};
+  const wx=WP.x,wz=WP.z,ry=camera.rotation.y,cr=Math.cos(ry),sr=Math.sin(ry),now=AC.currentTime;
+  let SP=null,lx=0,lz=0;
+  const at=s=>{if(s.fn){SP=LP.P||PIECES.byId.start;W2S(wx,wz,SP,_sq);lx=_sq.x;lz=_sq.z;return s.fn(lx,lz)}
+    SP=s.o?pieceOfS(s.o.z):(s._P||(s._P=pieceOfS(s.box?(s.minZ+s.maxZ)/2:s.z)));W2S(wx,wz,SP,_sq);lx=_sq.x;lz=_sq.z;return srcPos(s,lx,lz)};
+  const panOf=(ax,az,P)=>{S2W(ax,az,P,_sw2);const dx=_sw2.x-wx,dz=_sw2.z-wz,d=Math.hypot(dx,dz);return d<0.6?0:(dx*cr-dz*sr)/d};
   const best={};
   for(const s of SNDS){
-    if(LOOPDEF[s.k]){let a=s.act?s.act():1;if(a<=0)continue;if(s.zone){a*=zoneF(s.zone,cz);if(a<=0)continue}const [ax,az]=srcPos(s,cx,cz),d=Math.hypot(ax-cx,az-cz);if(!best[s.k]||d<best[s.k].d)best[s.k]={d,ax,az,a};continue}   // (act: some sources, like the tower's waterfalls, are only sometimes on)
+    if(LOOPDEF[s.k]){let a=s.act?s.act():1;if(a<=0)continue;const [ax,az]=at(s);if(s.zone){a*=zoneF(s.zone,lz);if(a<=0)continue}const d=Math.hypot(ax-lx,az-lz);if(!best[s.k]||d<best[s.k].d)best[s.k]={d,ax,az,a,P:SP};continue}   // (act: some sources, like the tower's waterfalls, are only sometimes on)
     const D=SHOTDEF[s.k];if(!D)continue;s.t=(s.t==null?Math.random()*D.e[1]:s.t)-dt;if(s.t>0)continue;s.t=D.e[0]+Math.random()*(D.e[1]-D.e[0]);
-    if(muted)continue;const [ax,az]=srcPos(s,cx,cz),d=Math.hypot(ax-cx,az-cz);if(d>=D.r)continue;const v=D.v*Math.pow(1-d/D.r,2)*(s.zone?zoneF(s.zone,cz):1);if(v<0.002)continue;
-    SHOT[s.k](shotOut(v,panOf(ax,az)),now+0.02)}
-  for(const k in LOOPDEF){const c=AMB[k],b=best[k],D=LOOPDEF[k];let v=0,pn=0;if(b&&b.d<D.r){v=D.v*Math.pow(1-b.d/D.r,2)*b.a;pn=panOf(b.ax,b.az)}
+    if(muted)continue;const [ax,az]=at(s),d=Math.hypot(ax-lx,az-lz);if(d>=D.r)continue;const v=D.v*Math.pow(1-d/D.r,2)*(s.zone?zoneF(s.zone,lz):1);if(v<0.002)continue;
+    SHOT[s.k](shotOut(v,panOf(ax,az,SP)),now+0.02)}
+  for(const k in LOOPDEF){const c=AMB[k],b=best[k],D=LOOPDEF[k];let v=0,pn=0;if(b&&b.d<D.r){v=D.v*Math.pow(1-b.d/D.r,2)*b.a;pn=panOf(b.ax,b.az,b.P)}
     if(k==='sea')v*=0.6+0.4*Math.sin(ts*0.45)*Math.sin(ts*0.45);if(k==='river')v*=0.85+0.15*Math.sin(ts*1.7);if(k==='fire')v*=0.85+0.15*Math.sin(ts*0.7)*Math.sin(ts*0.31+2);
     c.g.gain.setTargetAtTime(v,now,0.25);if(c.p)c.p.pan.setTargetAtTime(pn*0.7,now,0.25)}
-  AMB.wind.g.gain.setTargetAtTime(0.008+0.035*snowAmt(cz),now,0.8);
+  AMB.wind.g.gain.setTargetAtTime(0.008+0.035*snowAmt(LP.z),now,0.8);   // (the wind picks up in the snow: where you are along the island)
   AMB.out.gain.setTargetAtTime(muted?0:1,now,0.05)}
 
 /* ---------- sound ---------- */
@@ -7332,7 +7380,7 @@ function towerBody(id,grp,H,k,bd,fd){const S=TSTYLE[id]||TSTYLE.castle,y0=0.9,y1
   else if(id==='glass'){   // a glass sheath round a slim core, in a white iron frame with hoops, and a little lantern roof
     const SRt=glassSR(y1,H,k),SRb=glassSR(y0,H,k),gs=new THREE.Mesh(new _G.Cyl(SRt,SRb,sh,32,1,true),wallGlass);gs.position.set(0,y0+sh/2,0);gs.renderOrder=2;grp.add(gs);
     around(4,Math.PI/4).forEach(([a,c,s])=>rod([c*(SRb+0.02),y0,s*(SRb+0.02)],[c*(SRt+0.02),y1,s*(SRt+0.02)],0.035,0xf6f8fa,grp));   // (its lamp rings, round the glass, are its hoops)
-    around(4,Math.PI/4).forEach(([a,c,s])=>mesh(new _G.Cyl(0.03,0.03,1.3,6),0xf6f8fa,c*0.72*k,H+0.65,s*0.72*k,grp));mesh(new _G.Cyl(0.95*k,0.95*k,0.06,24),0xf6f8fa,0,H+1.32,0,grp);mesh(new _G.Sph(0.12,10,8),matBrass,0,H+1.45,0,grp)}
+    around(4,Math.PI/4).forEach(([a,c,s])=>mesh(new _G.Cyl(0.03,0.03,1.74,6),0xf6f8fa,c*0.72*k,H+0.93,s*0.72*k,grp));mesh(new _G.Cyl(0.95*k,0.95*k,0.06,24),0xf6f8fa,0,H+1.82,0,grp)}   // (the roof well above the lens; the twin leaf grows from its middle)
   else if(id==='match'){   // stone bands in the brick and a striped awning skirt (it stands inside the market's clock tower)
     for(let y=y0+2.2;y<y1-0.5;y+=3.4)mesh(new _G.Cyl(rAt(y)+0.05,rAt(y)+0.05,0.2,20),0xd9cfb8,0,y,0,grp);
     const aw=new THREE.Mesh(new _G.Cone(1.1*k,0.6,16,1,true),new THREE.MeshStandardMaterial({map:stripeFlat(0xd8352a,8),side:THREE.DoubleSide,roughness:0.85}));aw.position.set(0,H-0.75,0);grp.add(aw)}
@@ -7525,28 +7573,98 @@ function towerExtras(Tw,g,H,k,bd,fd,lw,TG){const fx={};
       const gm=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:0.8});gm.customProgramCacheKey=()=>'glassGrass';
       gm.onBeforeCompile=sh2=>{sh2.uniforms.uG=UG;sh2.vertexShader='attribute vec3 anc;uniform float uG;\n'+sh2.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfloat s=clamp((length(anc.xz)-uG)/0.6,0.0,1.0);transformed=anc+(transformed-anc)*s;')};
       const grass=new THREE.Mesh(gg,gm);grass.frustumCulled=false;g.add(grass);fx.ground=UG;
-      // a huge twin leaf on top of the tower, growing on a stem from the collar behind the lens. while the tower is off it
-      // is dead: brown, the stem wilted forward over the lens and one leaf hanging down right in front of it, so the lens is
-      // blocked. once the vines inside are alive it comes alive too: the stem slowly straightens and lifts the leaves up,
-      // they turn green and open out to either side, clear of the lens, just before the beam fires
-      {const tw=new THREE.Group();tw.position.set(-bd[0]*0.55*k,H+0.12,-bd[1]*0.55*k);tw.rotation.y=Math.atan2(bd[0],bd[1]);g.add(tw);
-       const SL=0.92,stemM=new THREE.MeshStandardMaterial({color:lin(0x6b4a22),roughness:0.8}),seg=[];let par=tw;
-       for(let i=0;i<4;i++){const j=new THREE.Group();if(i)j.position.y=SL;par.add(j);const c=new THREE.Mesh(new _G.Cyl(0.105-0.014*i,0.12-0.014*i,SL+0.06,14),stemM);c.position.y=SL/2;c.castShadow=true;j.add(c);seg.push(j);par=j}
-       // (each leaf: a smooth blade along its own +y, folded along the midrib and cupped a little, lighter along the rib and
-       // the side veins, darker at the edges and the base)
-       const LL=3.5,LW=2.1,S=22,P=[],C=[],I=[];
-       for(let i=0;i<=S;i++){const u=i/S,hw=LW/2*Math.pow(Math.sin(Math.PI*Math.min(1,u*1.02)),0.8)*(1-0.18*u),y=LL*u,cup=0.12*Math.sin(Math.PI*u);
-         for(let q=0;q<=4;q++){const v=q/2-1,x=v*hw,z=cup*(1-v*v)*-1+Math.abs(v)*hw*0.16;P.push(x,y,z);
-           const vein=Math.max(0,1-Math.abs(Math.abs(v)-0.5+0.25*Math.sin(u*S*1.7))*6)*0.12,k2=(q===2?1.22:0.82+0.1*(1-Math.abs(v)))*(0.9+0.1*u)+vein;C.push(k2,k2,k2)}}
-       for(let i=0;i<S;i++)for(let q=0;q<4;q++){const a=i*5+q;I.push(a,a+5,a+1,a+1,a+5,a+6)}
-       const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));lg.setAttribute('color',new THREE.Float32BufferAttribute(C,3));lg.setIndex(I);lg.computeVertexNormals();
-       const leafM=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:0.65,color:lin(0x7d5a2e)}),LA=new THREE.Mesh(lg,leafM),LB=new THREE.Mesh(lg,leafM);LA.castShadow=LB.castShadow=true;tw.add(LA,LB);
-       const Q=(x,y,z)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z));
-       fx.twin={tw,seg,SL,LA,LB,stemM,leafM,dead:[0.15,0.3,0.4,0.45],alive:[-0.05,-0.02,0,0.03],qa:[Q(Math.PI-0.18,0,0.1),Q(-0.2,0,0.95)],qb:[Q(-2.35,0,-0.35),Q(-0.2,0,-0.95)],
-         cd:[lin(0x6b4a22),lin(0x3f8a2f)],ld:[lin(0x7d5a2e),lin(0x4c9a35)]}}
-      // (the meadow's own plants and grass are taken off the patch: it is bare until this grass grows)
-      LODS.forEach(L=>{const m0=L.meshes[0];if(!m0||!m0.isInstancedMesh||!m0.instanceMatrix||m0.parent!==scene)return;const g0=m0.geometry;if(!g0.boundingSphere)g0.computeBoundingSphere();const gr=g0.boundingSphere.radius+g0.boundingSphere.center.length(),A=m0.instanceMatrix.array;let ch=false;
-        for(let i=0;i<L.n;i++){const o=i*16,sc=Math.hypot(A[o],A[o+1],A[o+2]);if(sc===0||gr*sc>1.3)continue;if(Math.hypot(A[o+12]-gx,A[o+14]-gz)<RG-0.3){for(let q=0;q<16;q++)A[o+q]=0;ch=true}}if(ch)m0.instanceMatrix.needsUpdate=true})}}}
+      // a huge twin leaf: a seedling's first pair of leaves on a long stem, growing out of a little mound of soil (with the
+      // split husk of its seed) in the middle of the lantern roof. while the tower is off it is dead: brown, shrivelled and
+      // curled, the stem wilted over in a hook so the leaves hang down in front of the lens and block it. once the vines
+      // inside are alive it comes alive too: the stem slowly straightens, lifting the leaves high over the roof before they
+      // turn, green and smoothed out, and open to either side, clear of the lens, the roof and the beam
+      {const ss=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)},tw=new THREE.Group();tw.position.set(0,H+1.85,0);tw.rotation.y=Math.atan2(bd[0],bd[1]);g.add(tw);   // (its +z is the way the beam goes)
+       {const so=mesh(new _G.Sph(0.3,20,10),0x5a3c24,0,0,0,tw);so.scale.set(1,0.3,1);const RS=mulberry32(77);
+        for(let i=0;i<10;i++){const a=RS()*6.283,r=0.14+RS()*0.15,c=mesh(new THREE.DodecahedronGeometry(0.022+RS()*0.02,0),i%3?0x4a311d:0x6b5440,Math.cos(a)*r,0.09*Math.sqrt(Math.max(0,1-r*r/0.09))-0.004,Math.sin(a)*r,tw);c.rotation.set(RS()*3,RS()*3,RS()*3)}
+        const hm=new THREE.MeshStandardMaterial({color:lin(0xc2a272),roughness:0.7,side:THREE.DoubleSide});
+        [[0.21,-0.1,0.9,0.5],[-0.18,0.13,-2.2,0.35]].forEach(([x,z,ry,tl])=>{const h=new THREE.Mesh(new _G.Sph(0.1,16,8,0,Math.PI*2,0,Math.PI/2),hm);h.scale.set(0.75,0.5,1.25);h.position.set(x,0.085,z);h.rotation.set(Math.PI+tl,ry,0.25);h.castShadow=true;tw.add(h)})}
+       // the stem: a tube bent in the beam's plane, rebuilt whenever it moves. dead it rises a little way and then arches
+       // over forwards, most sharply near its top, till its tip points down well out past the roof's edge; alive it stands
+       // straight up, leaning back a touch, and sways a little
+       const NS=40,NR=14,SL=2.8,S0=0.45,nV=(NS+1)*(NR+1),SP=new Float32Array(nV*3),SN=new Float32Array(nV*3),SC=new Float32Array(nV*3),SU=new Float32Array(nV*2),SI=[],cy=new Float32Array(NS+1),cz=new Float32Array(NS+1),cf=new Float32Array(NS+1);
+       const srad=s=>0.122-0.034*s/SL+0.06*Math.exp(-Math.pow(s/0.1,2))+0.026*Math.exp(-Math.pow((s-SL+0.05)/0.08,2));   // (flared where it leaves the soil, swollen at the node)
+       for(let i=0;i<=NS;i++)for(let j=0;j<=NR;j++){const q=i*(NR+1)+j,s=i/NS*SL,c=(0.7+0.3*Math.min(1,s/0.6))*(0.93+0.07*Math.sin(j/NR*Math.PI*12+s*2.3));SC[q*3]=SC[q*3+1]=SC[q*3+2]=c;SU[q*2]=j/NR;SU[q*2+1]=s}
+       for(let i=0;i<NS;i++)for(let j=0;j<NR;j++){const a=i*(NR+1)+j,b=a+NR+1;SI.push(a,b,a+1,a+1,b,b+1)}
+       const sg=new THREE.BufferGeometry(),pA=new THREE.BufferAttribute(SP,3),nA=new THREE.BufferAttribute(SN,3);pA.setUsage(THREE.DynamicDrawUsage);nA.setUsage(THREE.DynamicDrawUsage);
+       sg.setAttribute('position',pA);sg.setAttribute('normal',nA);sg.setAttribute('color',new THREE.BufferAttribute(SC,3));sg.setAttribute('uv',new THREE.BufferAttribute(SU,2));sg.setIndex(SI);sg.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,1.4,0.5),2.3);
+       const stemM=new THREE.MeshStandardMaterial({color:lin(0x6b4a22),vertexColors:true,roughness:0.65}),stem=new THREE.Mesh(sg,stemM);stem.castShadow=stem.receiveShadow=true;tw.add(stem);
+       const node=new THREE.Group();tw.add(node);
+       const bend=(th,wob)=>{let y=0,z=0;
+         for(let i=0;i<=NS;i++){const s=i/NS*SL,u=Math.max(0,(s-S0)/(SL-S0)),f=th*Math.pow(u,1.15)+wob*u;if(i){const fm=(f+cf[i-1])/2;y+=SL/NS*Math.cos(fm);z+=SL/NS*Math.sin(fm)}cy[i]=y;cz[i]=z;cf[i]=f}
+         for(let i=0;i<=NS;i++){const r=srad(i/NS*SL),c=Math.cos(cf[i]),s=Math.sin(cf[i]);
+           for(let j=0;j<=NR;j++){const ps=j/NR*Math.PI*2,a=Math.cos(ps),b=Math.sin(ps),q=(i*(NR+1)+j)*3;SN[q]=a;SN[q+1]=-b*s;SN[q+2]=b*c;SP[q]=a*r;SP[q+1]=cy[i]+SN[q+1]*r;SP[q+2]=cz[i]+SN[q+2]*r}}
+         pA.needsUpdate=nA.needsUpdate=true;node.position.set(0,cy[NS],cz[NS]);node.rotation.x=cf[NS]};
+       // each leaf (along its own +y from the node, its top facing +z): a short stalk, then a broad pointed blade with a
+       // raised midrib and veins, real thickness (a top and a paler underside that meet at the edge), folded a little along
+       // the midrib, cupped, its tip drooping and its edge gently waved. dead (a second shape it is blended into) it is
+       // shrivelled: smaller, twisted, its edges rolled under, its tip curled under and its surface crinkled
+       const LL=2.75,LW=1.7,PL=0.26,NU=36,NV=18,NC=NV+1,vs=[];for(let j=0;j<=NV;j++){const t2=-1+2*j/NV;vs.push(Math.sign(t2)*Math.pow(Math.abs(t2),1.45))}   // (columns closer together near the midrib)
+       const hwOf=u=>LW/2*Math.pow(Math.sin(Math.PI*Math.pow(u,0.85)),0.62)*(1-0.16*u*u);
+       const mid=(u,v,dead)=>{const hw=hwOf(u),x0=v*hw,s=Math.abs(x0),sg2=Math.sign(v);
+         if(!dead)return [x0,PL+u*LL,0.2*s*Math.pow(1-u,0.7)+0.1*v*v*Math.sqrt(Math.sin(Math.PI*u))+0.24*Math.sin(Math.PI*u*0.9)-0.36*Math.pow(u,2.5)+0.03*Math.pow(Math.abs(v),2.5)*Math.sin(u*17+(v<0?1.7:0))*Math.sin(Math.PI*u)];
+         const k2=0.86,s0=0.55*hw*k2,Rr=0.09+0.05*(1-u),sd=s*k2;let x=x0*k2,z=0.035*Math.sin(u*23+v*9)*Math.sin(v*13-u*7)*(0.4+0.6*u);
+         if(sd>s0){const al=Math.min((sd-s0)/Rr,2.7);x=sg2*(s0+Rr*Math.sin(al));z+=-Rr*(1-Math.cos(al))}   // (the edge rolled under)
+         const tq=0.45*u,cq=Math.cos(tq),sq=Math.sin(tq);[x,z]=[x*cq-z*sq,x*sq+z*cq];   // (twisted)
+         let y=PL+u*LL*0.88;const L0=PL+0.6*LL*0.88;if(y>L0){const be=(y-L0)/0.42;y=L0+(0.42+z)*Math.sin(be);z=-0.42*(1-Math.cos(be))+z*Math.cos(be)}   // (the tip curled under)
+         return [x,y,z]};
+       const LP=[],LD=[],LU=[],LC=[],LI=[],grid=dead=>{const G=[];for(let i=0;i<=NU;i++)for(let j=0;j<=NV;j++)G.push(mid(i/NU,vs[j],dead));return G};
+       const sheet=(G,i,j)=>{const at=(a,b)=>G[Math.max(0,Math.min(NU,a))*NC+Math.max(0,Math.min(NV,b))],du=at(i+1,j).map((q,c)=>q-at(i-1,j)[c]),dv=at(i,j+1).map((q,c)=>q-at(i,j-1)[c]);
+         const n=[du[1]*dv[2]-du[2]*dv[1],du[2]*dv[0]-du[0]*dv[2],du[0]*dv[1]-du[1]*dv[0]],l=Math.hypot(...n)||1;return [-n[0]/l,-n[1]/l,-n[2]/l]};   // (the surface's normal on its top side)
+       {const GA=grid(false),GD=grid(true);
+        for(const side of [1,-1])for(let i=0;i<=NU;i++)for(let j=0;j<=NV;j++){const u=i/NU,v=vs[j],x0=v*hwOf(u),th=(0.026*(1-0.55*u)+0.006)*(1-v*v)*Math.pow(Math.sin(Math.PI*u),0.35),
+            off=side>0?th/2-0.012*Math.exp(-Math.pow(x0/0.035,2))*(1-u):-(th/2+0.035*Math.exp(-Math.pow(x0/0.045,2))*Math.pow(1-u,0.8));   // (a groove along the midrib on top, a ridge under it)
+          [[GA,LP],[GD,LD]].forEach(([G,out])=>{const p=G[i*NC+j],n=sheet(G,i,j);out.push(p[0]+n[0]*off,p[1]+n[1]*off,p[2]+n[2]*off)});
+          LU.push((v+1)/2,u);const c=(side>0?0.92+0.08*u:1.15)*(0.88+0.12*(1-Math.pow(Math.abs(v),4)));LC.push(c,c,c)}
+        const half=(NU+1)*NC;for(let i=0;i<NU;i++)for(let j=0;j<NV;j++){const a=i*NC+j,b=a+NC;LI.push(a,a+1,b,a+1,b+1,b);LI.push(half+a,half+b,half+a+1,half+a+1,half+b,half+b+1)}
+        // the stalk: a short tapering tube from the node into the blade's base
+        const b0=LP.length/3;for(let i=0;i<=3;i++)for(let j=0;j<=8;j++){const y=i/3*(PL+0.04),r=0.055-0.016*i/3,a=j/8*Math.PI*2;[LP,LD].forEach(o=>o.push(Math.cos(a)*r,y,Math.sin(a)*r));LU.push(0.5,0.01);LC.push(0.85,0.85,0.85)}
+        for(let i=0;i<3;i++)for(let j=0;j<8;j++){const a=b0+i*9+j,b=a+9;LI.push(a,b,a+1,a+1,b,b+1)}}
+       const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(LP,3));lg.setAttribute('uv',new THREE.Float32BufferAttribute(LU,2));lg.setAttribute('color',new THREE.Float32BufferAttribute(LC,3));lg.setIndex(LI);lg.computeVertexNormals();
+       {const t2=new THREE.BufferGeometry();t2.setAttribute('position',new THREE.Float32BufferAttribute(LD,3));t2.setIndex(LI);t2.computeVertexNormals();lg.morphAttributes.position=[t2.attributes.position];lg.morphAttributes.normal=[t2.attributes.normal]}
+       lg.computeBoundingSphere();lg.boundingSphere.radius+=0.1;
+       // (its veins: a midrib, side veins curving out and up to the edge with finer ones off them, a darker edge; both its
+       // colour and its relief)
+       const veinT=canvasTex(256,512,(c,w,h)=>{const R2=mulberry32(5);c.globalAlpha=1;c.fillStyle='rgb(214,214,214)';c.fillRect(0,0,w,h);
+         for(let i=0;i<1400;i++){const v=R2()<0.5?255:150;c.fillStyle=`rgba(${v},${v},${v},0.06)`;c.fillRect(R2()*w,R2()*h,2+R2()*5,2+R2()*5)}
+         const gr=c.createLinearGradient(0,0,w,0);gr.addColorStop(0,'rgba(0,0,0,0.22)');gr.addColorStop(0.18,'rgba(0,0,0,0)');gr.addColorStop(0.82,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,0.22)');c.fillStyle=gr;c.fillRect(0,0,w,h);
+         c.lineCap='round';c.strokeStyle='rgb(250,248,228)';
+         for(let k=0;k<9;k++){const y0=h*(0.94-k*0.098);for(const sd of [-1,1]){const x0=w/2,x1=w/2+sd*w*0.46,y1=y0-h*(0.13+0.02*k),xm=w/2+sd*w*0.2,ym=y0-h*0.03;
+           c.lineWidth=3.2-k*0.2;c.globalAlpha=0.9;c.beginPath();c.moveTo(x0,y0);c.quadraticCurveTo(xm,ym,x1,y1);c.stroke();c.lineWidth=1.2;c.globalAlpha=0.5;
+           for(let q=0;q<5;q++){const t2=0.2+q*0.16,bx=(1-t2)*(1-t2)*x0+2*(1-t2)*t2*xm+t2*t2*x1,by=(1-t2)*(1-t2)*y0+2*(1-t2)*t2*ym+t2*t2*y1;c.beginPath();c.moveTo(bx,by);c.lineTo(bx+sd*(6+R2()*10),by+18+R2()*16);c.stroke()}}}
+         c.globalAlpha=1;for(let y=h;y>0;y-=4){const t2=1-y/h;c.lineWidth=11*(1-t2)+2;c.beginPath();c.moveTo(w/2,y);c.lineTo(w/2,y-5);c.stroke()}});
+       const leafM=new THREE.MeshStandardMaterial({color:lin(0x7d5a2e),map:veinT,bumpMap:veinT,bumpScale:0.5,vertexColors:true,roughness:0.55,morphTargets:true,morphNormals:true});
+       // (dead: one hangs straight down in front of the lens, tipped a little away from the tower, the other hangs off to one
+       // side, edge on to it; alive: they open out to either side, 62 degrees from the stem, their tops facing up)
+       const basis=(Y,ref)=>{const y=new THREE.Vector3(...Y).normalize(),z=new THREE.Vector3(...ref);z.addScaledVector(y,-z.dot(y)).normalize();return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y,z),y,z))};
+       const A62=62*Math.PI/180,sa=Math.sin(A62),ca=Math.cos(A62);
+       const leaves=[[1,basis([-0.05,1,-0.15],[0,0,1]),basis([sa,ca,0.06],[-ca,sa,0])],[-1,basis([-0.75,1,-0.45],[1,0,0.5]),basis([-sa,ca,-0.06],[ca,sa,0])]].map(([sd,qd,qa])=>{
+         const pv=new THREE.Group();pv.position.x=sd*0.07;node.add(pv);const m=new THREE.Mesh(lg,leafM);m.castShadow=m.receiveShadow=true;pv.add(m);return {pv,m,qd,qa,sd}});
+       // (between them, the bud of the plant's first true leaves, which only appears once it is alive)
+       const bud=new THREE.Group();node.add(bud);{const bm2=new THREE.MeshStandardMaterial({color:lin(0x6fbf45),roughness:0.6});[1,-1].forEach(sd=>{const b=new THREE.Mesh(new _G.Sph(0.09,12,8),bm2);b.scale.set(0.45,1.3,0.8);b.position.set(sd*0.035,0.14,0);b.rotation.z=-sd*0.25;b.castShadow=true;bud.add(b)})}
+       const SCOL=[lin(0x6b4a22),lin(0x4a8f30)],LCOL=[lin(0x7d5a2e),lin(0x4c9a35)];let lastTh=null,lastW=0;
+       fx.twin={tw,node,leaves,lg,
+         // (p: 0 dead, 1 alive; t: the time, for its sway once it is alive)
+         set:(p,t)=>{const alive=p>0.999,near=alive&&Math.hypot(WP.x-gx,WP.z-gz)<160,wob=near?0.035*Math.sin(t*1.25)+0.015*Math.sin(t*2.9):0,th=Math.PI-(Math.PI+0.12)*p;
+           if(th!==lastTh||Math.abs(wob-lastW)>1e-4){lastTh=th;lastW=wob;bend(th,wob)}
+           const pl=ss((p-0.42)/0.58),mi=1-ss((p-0.3)/0.6);
+           leaves.forEach(L=>{L.pv.quaternion.copy(L.qd).slerp(L.qa,pl);if(near)L.pv.rotateZ(L.sd*0.025*Math.sin(t*1.1+L.sd));L.m.morphTargetInfluences[0]=mi});
+           bud.scale.setScalar(Math.max(0.001,ss((p-0.6)/0.4)));
+           stemM.color.copy(SCOL[0]).lerp(SCOL[1],p);leafM.color.copy(LCOL[0]).lerp(LCOL[1],ss(p*1.3-0.1));leafM.emissive.copy(leafM.color).multiplyScalar(0.25)}};   // (a thin leaf lets light through: its shaded side never goes black)
+       fx.twin.set(0,0)}
+      // (the meadow's own grass and small plants are taken off the patch: it is bare until this grass grows. a bigger plant
+      // standing on it stays, with everything that goes with it, such as its core or its shadow)
+      {const PRC=new Map(),pr=L=>{const g0=L.meshes[0].geometry,pa=g0.attributes.position;if(PRC.has(pa))return PRC.get(pa);let r=0;
+         if(pa&&pa.array)for(let i=0;i<pa.count;i++)r=Math.max(r,Math.hypot(pa.getX(i),pa.getY(i),pa.getZ(i)));else if(g0.boundingBox)r=Math.max(g0.boundingBox.min.length(),g0.boundingBox.max.length());PRC.set(pa,r);return r};
+       const keep=[],cut=[];
+       LODS.forEach(L=>{const m0=L.meshes[0];if(!m0||!m0.isInstancedMesh||!m0.instanceMatrix||Math.hypot(L.c.x-gx,L.c.z-gz)>L.r+RG)return;const A=m0.instanceMatrix.array,r=pr(L);
+         for(let i=0;i<L.n;i++){const o=i*16,sc=Math.hypot(A[o],A[o+1],A[o+2]);if(sc===0||Math.hypot(A[o+12]-gx,A[o+14]-gz)>=RG-0.3)continue;(r*sc>1.3?keep:cut).push([L,i,A[o+12],A[o+14]])}});
+       const dirty=new Set();cut.forEach(([L,i,x,z])=>{if(keep.some(e=>Math.abs(e[2]-x)<0.05&&Math.abs(e[3]-z)<0.05))return;const A=L.meshes[0].instanceMatrix.array;for(let q=0;q<16;q++)A[i*16+q]=0;dirty.add(L)});
+       dirty.forEach(L=>L.meshes[0].instanceMatrix.needsUpdate=true)}}}}
   if(Tw.id==='oddeven'&&Tw.deck){
     // a waterfall pours from each lamp ring as soon as it lights (the bottom one first, then each in turn up the tower), in a
     // curtain all round that arcs out over the platform's edge into the pond, each landing a little further out than the one
@@ -7613,7 +7731,7 @@ const HR=9;   // the receivers' height: their dishes are about 10 m up, above th
    let H=12;if(!ok(H)){let lo=12,hi=42;if(ok(hi)){while(hi-lo>0.75){const m=(lo+hi)/2;if(ok(m))hi=m;else lo=m}}H=Math.ceil(hi)}
    while(H<42&&!ok(H,true))H+=1;
    // Match Maker Market's stands inside the clock tower with its lens up in the tower's top (10.8 m), hidden until the top lifts
-   if(Tw.id==='match'&&CLOCKT.up){H=CLOCKT.floor+CLOCKT.D*0.5-LY-gy;Tw.bell={up:CLOCKT.up,bell:CLOCKT.bell,D:CLOCKT.D,ph:0,k:0}}
+   if(Tw.id==='match'&&CLOCKT.up){H=CLOCKT.floor+CLOCKT.D*0.75-LY-gy;Tw.bell={up:CLOCKT.up,bell:CLOCKT.bell,D:CLOCKT.D,ph:0,k:0}}   // (its lens halfway up the upper storey once it is all up)
    // Place Value Castle's tower is only as tall as it takes for its beam to run straight into the great sigil on the keep,
    // which stands in the way until the tower charges and then slides down the keep wall out of the beam's way
    if(Tw.id==='castle'&&SIGIL.mesh){const Pc=PIECES.byId['r'+Tw.r],sw=S2W(-10.8,z0s[Tw.r]-57,Pc,{}),ex=TG.x-wx,ez=TG.z-wz,l2=ex*ex+ez*ez,ts=((sw.x-wx)*ex+(sw.z-wz)*ez)/l2,hd=Math.hypot(wx+ex*ts-sw.x,wz+ez*ts-sw.z);
@@ -7696,7 +7814,7 @@ function bellBuf(){if(bellBuf.b)return bellBuf.b;const sr=AC.sampleRate,N=Math.f
     const src=Float32Array.from(d);[[0.083,0.32],[0.137,0.24],[0.211,0.18],[0.317,0.12],[0.455,0.08],[0.62,0.05]].forEach(([dt,g])=>{const o=Math.floor((dt+ch*0.009)*sr);let s1=0;for(let n=o;n<N;n++){s1+=(src[n-o]-s1)*0.35;d[n]+=s1*g}})
     let mx=0;for(let n=0;n<N;n++)mx=Math.max(mx,Math.abs(d[n]));const g=mx>0?0.9/mx:1;for(let n=0;n<N;n++){d[n]*=g*Math.min(1,(N-n)/(0.3*sr))}}
   return bellBuf.b=buf}
-function towerBell(T){if(!AC||!AMB.ready||muted)return;const v=0.6*Math.pow(Math.max(0,1-Math.hypot(T.wx-camera.position.x,T.wz-camera.position.z)/150),1.3);if(v<0.02)return;
+function towerBell(T){if(!AC||!AMB.ready||muted)return;const v=0.3*Math.pow(Math.max(0,1-Math.hypot(T.wx-camera.position.x,T.wz-camera.position.z)/150),1.3);if(v<0.02)return;
   const src=AC.createBufferSource();src.buffer=bellBuf();src.playbackRate.value=0.995+Math.random()*0.01;src.connect(shotOut(v,towerPan(T)));src.start(AC.currentTime+0.01)}
 function towerCharge(T){T.st=1;T.t=0;T.ind.emissiveIntensity=2;if(!AC||!AMB.ready)return;
   const t=AC.currentTime+0.03,out=AC.createGain();out.gain.value=towerVol(T);let pn=null;if(AC.createStereoPanner){pn=AC.createStereoPanner();pn.pan.value=towerPan(T)*0.8;out.connect(pn);pn.connect(AMB.out)}else out.connect(AMB.out);T.snd={out,pn,age:0};
@@ -7733,10 +7851,12 @@ animsW.push((t,dt)=>{const sm=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)
   if(fx.wind){const Wd=fx.wind,st=T.st===0?0:Math.max(0.2,ct/10),nOn=T.st===3?Wd.list.length:ct/9.5*Wd.list.length;Wd.g.visible=st>0;
     if(st>0)Wd.list.forEach((w,i)=>{const on=Math.max(0,Math.min(1,nOn-i));w.m.visible=on>0;w.t+=dt*(0.22+0.4*st)*w.spd;if(w.t>=1){w.t-=1;w.respawn()}if(!on)return;
       w.m.position.set(w.x+Math.sin(t*1.7+w.ph)*0.15,w.y+Math.sin(t*1.1+w.ph)*0.12,8-11.5*w.t);w.mat.color.setScalar(Math.sin(Math.PI*w.t)*0.85*(0.5+0.5*st)*on)})}
-  // (Match Maker Market: the belfry and roof rise over the first 17 seconds of the charge, the open storey coming up beneath
-  // them, and the laser rises inside it, while the bell swings and rings once a second; they stay up once the laser is on)
-  if(fx.bell){const B=fx.bell,bl=B.bell,e=sm(ct/8.5);B.up.position.y=B.D*e;B.g.position.y=B.gy-B.D*(1-e);
-    if(T.st===1){bl.userData.ring=true;B.ph+=dt;bl.rotation.x=0.38*Math.sin(B.ph*Math.PI)*Math.min(1,B.ph/0.5);const k=Math.floor(B.ph+0.5);if(k!==B.k){B.k=k;if(k>0)towerBell(T)}}
+  // (Match Maker Market: the belfry and roof rise in two lifts, each a storey high: over the first 7.8 seconds of the charge,
+  // bringing the upper open storey up out of the clock stage beneath them, then after a pause, over the next 7.8, bringing
+  // the lower one up beneath that. the laser rises with them, and the bell swings and rings every two seconds; they stay
+  // up once the laser is on)
+  if(fx.bell){const B=fx.bell,bl=B.bell,y=B.D/2*(sm(ct/3.9)+sm((ct-4.6)/3.9));B.up.position.y=y;B.g.position.y=B.gy-B.D+y;
+    if(T.st===1){bl.userData.ring=true;B.ph+=dt;bl.rotation.x=0.38*Math.sin(B.ph*Math.PI/2)*Math.min(1,B.ph/1.0);const k=Math.floor(B.ph/2+0.5);if(k!==B.k){B.k=k;if(k>0)towerBell(T)}}
     else{if(bl.userData.ring){bl.userData.ring=false;bl.rotation.x=0}B.ph=0;B.k=0}}
   if(fx.sig){const low=sm(ct/6);   // (silently)
     if(low!==fx.sig.low){fx.sig.low=low;SIGIL.mesh.position.y=SIGIL.y0-fx.sig.drop*low;if(SIGIL.halo)SIGIL.halo.position.y=SIGIL.hy0-fx.sig.drop*low}}
@@ -7772,11 +7892,7 @@ animsW.push((t,dt)=>{const sm=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)
   // then the line between dead and living climbs the vines, reaching the top three quarters of the way through)
   if(fx.roots){const R0=fx.rootR+0.3;fx.roots.value=T.st===0?R0:R0-(R0-0.8)*Math.min(1,ct/3.5)}
   // (the twin leaf on top comes alive once the vines are: rising, greening and opening out, from 7.6 to 9.6)
-  if(fx.twin){const W=fx.twin,p=T.st===0?0:sm((ct-7.6)/2),q=new THREE.Quaternion();let a=0,y=0,z=0;
-    W.seg.forEach((j,i)=>{j.rotation.x=W.dead[i]+(W.alive[i]-W.dead[i])*p+(p>0.99?0.02*Math.sin(t*1.3+i):0);a+=j.rotation.x;y+=W.SL*Math.cos(a);z+=W.SL*Math.sin(a)});
-    [[W.LA,W.qa,1],[W.LB,W.qb,-1]].forEach(([L,qq,s])=>{L.position.set(0,y,z);q.copy(qq[0]).slerp(qq[1],p);L.quaternion.copy(q);const sc=0.86+0.14*p;L.scale.set(sc*(0.8+0.2*p),sc,sc);
-      if(p>0.99)L.rotation.z+=s*0.03*Math.sin(t*1.1)});
-    W.stemM.color.copy(W.cd[0]).lerp(W.cd[1],p);W.leafM.color.copy(W.ld[0]).lerp(W.ld[1],p);W.leafM.emissive.copy(W.leafM.color).multiplyScalar(0.3)}   // (a thin leaf lets light through: its shaded side never goes black)
+  if(fx.twin)fx.twin.set(T.st===0?0:sm((ct-7.6)/2),t);
   // (and the bare earth round the tower greens over, from the outside in, with grass growing up through it, over most of the charge)
   if(fx.ground)fx.ground.value=T.st===0?fx.rootR+1.6:fx.rootR+1.4-(fx.rootR+2.0)*sm(ct/8.5);
   if(fx.vine)fx.vine.value=T.st===0?-0.1:-0.05+1.12*Math.max(0,Math.min(1,(ct-3.5)/4));
