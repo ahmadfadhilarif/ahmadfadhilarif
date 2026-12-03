@@ -1068,9 +1068,11 @@ const dummyBump=new THREE.DataTexture(new Uint8Array([128,128,128,255]),1,1);dum
 // obj=true samples in the object's own space, so the texture sticks to things that move (animals)
 function triPatch(mat,tex,scale,bump,obj){
   mat.userData.u={triMap:{value:tex},triScale:{value:scale},triGain:{value:(tex.userData&&tex.userData.gain)||1},triBump:{value:bump||0}};if(bump)mat.bumpMap=dummyBump;
-  mat.customProgramCacheKey=()=>'tri'+(obj?'o':'');
+  // (obj: the pattern is laid in the object's own space, so it stays put on the object as the object moves; 's' also
+  // takes the object's scale into account, so a stretched box keeps the same size of pattern as everything else)
+  mat.customProgramCacheKey=()=>'tri'+(obj?(obj==='s'?'os':'o'):'');
   mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,mat.userData.u);
-    sh.vertexShader='varying vec3 vTW;\nvarying vec3 vTN;\n'+sh.vertexShader.replace('#include <begin_vertex>',obj?'#include <begin_vertex>\nvTW=transformed;vTN=objectNormal;':`#include <begin_vertex>
+    sh.vertexShader='varying vec3 vTW;\nvarying vec3 vTN;\n'+sh.vertexShader.replace('#include <begin_vertex>',obj==='s'?'#include <begin_vertex>\nvTW=transformed*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));vTN=objectNormal;':obj?'#include <begin_vertex>\nvTW=transformed;vTN=objectNormal;':`#include <begin_vertex>
       vec4 tw=vec4(transformed,1.0);vec3 tn=objectNormal;
       #ifdef USE_INSTANCING
       tw=instanceMatrix*tw;tn=mat3(instanceMatrix)*tn;
@@ -1085,6 +1087,13 @@ function triPatch(mat,tex,scale,bump,obj){
       tx=mix(tx,tx*tx2*1.3,0.4*bw.y);
       diffuseColor.rgb*=pow(tx,vec3(2.2))*triGain;float triH=dot(tx,vec3(0.333));`)};
   return mat}
+// textures that stay put on things that move: a world-mapped material (its pattern laid in world space, so neighbouring
+// still pieces join up) gets a twin whose pattern is laid in the object's own space instead, for anything that moves
+const STICK=new Map();
+const worldTri=m=>!!(m&&!Array.isArray(m)&&m.userData&&m.userData.u&&m.userData.u.triMap&&!m.userData.stick&&m.customProgramCacheKey&&m.customProgramCacheKey()==='tri');
+function stickMat(m){if(!worldTri(m))return m;let st=STICK.get(m);if(st)return st;const ud=m.userData;m.userData={};st=m.clone();m.userData=ud;st.userData={};
+  triPatch(st,ud.u.triMap.value,ud.u.triScale.value,ud.u.triBump.value,'s');st.userData.stick=1;STICK.set(m,st);return st}
+function stickTex(root){if(root)root.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh)o.material=Array.isArray(o.material)?o.material.map(stickMat):stickMat(o.material)})}
 // wind sway for grass and leaves; also keeps leaf normals pointing outwards on both sides
 function windPatch(mat,amp,off){
   mat.userData.u={uTime:U_TIME,uAmp:{value:amp},uOff:{value:off||0}};mat.customProgramCacheKey=()=>'wind';
@@ -1501,14 +1510,22 @@ function house(x,z,w,d,face,wallCol,roofCol,doorOff,opts){
   blk(w+0.14,0.45,d+0.14,x,0.225,z,0xb9ad96);blk(w+0.1,0.16,d+0.1,x,3.14,z,0xfffaf0);
   [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>blk(0.2,3.0,0.2,x+a*w/2,1.6,z+b*d/2,0xcfc3a8));
   const sh=new THREE.Shape(),rw=w/2+0.45,rh=Math.min(2.2,w*0.3);sh.moveTo(-rw,0);sh.lineTo(rw,0);sh.lineTo(0,rh);sh.closePath();
-  if(opts&&opts.hatch){const hw=1.25,hz=1.05,D=d+0.6,hy=rh*(1-hw/rw),ex=(a,b2)=>{const g=new THREE.ExtrudeGeometry(sh,{depth:b2-a,bevelEnabled:false});g.translate(0,0,a);return g};
-     // the roof in front of and behind the opening, the eaves either side of it, and the ridge section that covers it
-     [[-D/2,-hz],[hz,D/2]].forEach(([a,b2])=>mesh(ex(a,b2),roofCol,x,3.2,z));
-     [-1,1].forEach(sd=>{const t=new THREE.Shape();t.moveTo(sd*rw,0);t.lineTo(sd*hw,0);t.lineTo(sd*hw,hy);t.closePath();const g=new THREE.ExtrudeGeometry(t,{depth:2*hz,bevelEnabled:false});g.translate(0,0,-hz);mesh(g,roofCol,x,3.2,z)});
-     const c=new THREE.Shape();c.moveTo(-hw,hy);c.lineTo(hw,hy);c.lineTo(0,rh);c.closePath();const cg=new THREE.ExtrudeGeometry(c,{depth:2*hz,bevelEnabled:false});cg.translate(0,0,-hz);
-     const hatch=new THREE.Mesh(cg,M(roofCol));hatch.position.set(x,3.2,z);hatch.castShadow=true;hatch.receiveShadow=true;scene.add(hatch);Object.assign(TIMESHOUSE,{hatch,x,z,y:3.2,slide:2*hz+0.05,top:3.2+rh})}
+  if(opts&&opts.hatch){
+     // an opening in the east slope of the roof, over the spot (hatch.x, hatch.z from the middle of the house) the tower
+     // rises from, reaching out to the eaves; it is covered by a slab of roof lying flush in it, which lifts off the roof
+     // and slides along it (hatch.dir: which way along the ridge) out of the tower's way
+     const Hh=opts.hatch,tx=Hh.x,tz=Hh.z,xa=tx-1.4,za=tz-1.35,zb=tz+1.35,D=d+0.6,yAt=u=>rh*(1-u/rw),ya=yAt(xa),SD=Hh.dir||-1,L2=Math.hypot(rh,rw),nx=rh/L2,ny=rw/L2,T=0.1;
+     const ex=(shape,a,b2)=>{const g=new THREE.ExtrudeGeometry(shape,{depth:b2-a,bevelEnabled:false});g.translate(0,0,a);return g};
+     [[-D/2,za],[zb,D/2]].forEach(([a,b2])=>mesh(ex(sh,a,b2),roofCol,x,3.2,z));   // (the roof either side of the opening)
+     {const t=new THREE.Shape();t.moveTo(-rw,0);t.lineTo(xa,0);t.lineTo(xa,ya);t.lineTo(0,rh);t.closePath();mesh(ex(t,za,zb),roofCol,x,3.2,z)}   // (beside it, up to the ridge)
+     // (the dark of the loft, seen through the opening)
+     const hole=new THREE.Mesh(new THREE.PlaneGeometry(rw-xa,zb-za),new THREE.MeshBasicMaterial({color:0x17120d}));hole.rotation.x=-Math.PI/2;hole.position.set(x+(xa+rw)/2,3.205,z+(za+zb)/2);scene.add(hole);
+     const c=new THREE.Shape();c.moveTo(xa,ya);c.lineTo(rw+0.05,-0.03);c.lineTo(rw+0.05-nx*T,-0.03-ny*T);c.lineTo(xa-nx*T,ya-ny*T);c.closePath();
+     const hatch=new THREE.Mesh(ex(c,za,zb),M(roofCol));hatch.position.set(x,3.2,z);hatch.castShadow=true;hatch.receiveShadow=true;scene.add(hatch);
+     Object.assign(TIMESHOUSE,{hatch,x,z,y:3.2,tx:x+tx,tz:z+tz,slide:SD*(zb-za+0.06),lift:[nx*(T+0.04),ny*(T+0.04)],top:3.2+rh,wallX:x+w/2})}
   else{const geo=new THREE.ExtrudeGeometry(sh,{depth:d+0.6,bevelEnabled:false});geo.translate(0,0,-(d+0.6)/2);mesh(geo,roofCol,x,3.2,z)}
-  blk(0.6,1.6,0.6,x+w*0.22,4.2,z-d*0.22,0x9c5b44);blk(0.7,0.12,0.7,x+w*0.22,5.0,z-d*0.22,0x9c5b44);chimneys.push([x+w*0.22,5.1,z-d*0.22]);
+  {const cx=x+(opts&&opts.hatch?-1:1)*w*0.22;   // (on the far slope from a roof opening, clear of its sliding cover)
+   blk(0.6,1.6,0.6,cx,4.2,z-d*0.22,0x9c5b44);blk(0.7,0.12,0.7,cx,5.0,z-d*0.22,0x9c5b44);chimneys.push([cx,5.1,z-d*0.22])}
   const n=FACES[face],t=[-n[1],n[0]],fx=x+n[0]*w/2,fz=z+n[1]*d/2,dOff=doorOff||0;
   blk(n[0]?0.1:1.1,2.1,n[0]?1.1:0.1,fx+t[0]*dOff,1.05,fz+t[1]*dOff,0x7a4a2c);
   blk(n[0]?0.6:1.5,0.12,n[0]?1.5:0.6,fx+t[0]*dOff+n[0]*0.3,0.06,fz+t[1]*dOff+n[1]*0.3,0xcfc3a8);
@@ -1594,15 +1611,18 @@ function spanCable(points){
     // (on a wall, the cable is fixed to the stone itself, which can stand a little proud of where the wall is solid)
     const face=(P,dx2,dz2,y)=>{const l=Math.hypot(dx2,dz2)||1,d=new THREE.Vector3(dx2/l,0,dz2/l);rc.set(new THREE.Vector3(P[0]-d.x*1.2,y,P[1]-d.z*1.2),d);rc.far=3;hits.length=0;
       rc.intersectObjects(SPANC.filter(e=>Math.hypot(e.c.x-P[0],e.c.z-P[1])<e.r+2).map(e=>e.o),false,hits);return hits.length?[hits[0].point.x-d.x*0.06,hits[0].point.z-d.z*0.06]:P};
-    const cA=wallAt===-1?face(PA,-ux,-uz,Y-0.1):[PA[0]+ux*0.11,PA[1]+uz*0.11],cB=wallAt===1?face(PB,ux,uz,Y-0.1):[PB[0]-ux*0.11,PB[1]-uz*0.11];
-    if(wallAt===-1){   // along the ground to the wall, up its far face to the span's height, and straight through it to the span
+    const cA=wallAt===-1?face(PA,-ux,-uz,gA+0.2):[PA[0]+ux*0.11,PA[1]+uz*0.11],cB=wallAt===1?face(PB,ux,uz,gB+0.2):[PB[0]-ux*0.11,PB[1]-uz*0.11];   // (the wall's face near its foot)
+    // (at a wall the span is fixed low on the wall's face, half a metre up, well below anything hung on the wall such as a
+    // banner: the cable goes through the wall along the floor and comes up the face to it)
+    const yA=wallAt===-1?gA+0.5:Y-0.1,yB=wallAt===1?gB+0.5:Y-0.1;
+    if(wallAt===-1){   // along the floor to the wall, through it at the floor, and up its face to the span
       const G0=[S[ws-1][0],S[ws-1][1]],G=face(G0,S[ws][0]-G0[0],S[ws][1]-G0[1],heightAt(G0[0],G0[1])+1),gG=heightAt(G[0],G[1]),gp=groundPts(from,ws-1);if(foot)gp[0]=foot;
-      geos.push(...cableGeos([...gp,G]));vcab(G,gG,Y-0.1);hcab(G,cA,Y-0.1);brackets.push([cA,Y-0.1,ux,uz]);gnd([...gp,G]);up(G,Y-0.1);up(cA,Y-0.1)}
+      geos.push(...cableGeos([...gp,G]));hcab(G,cA,gG+0.035);vcab(cA,gA+0.035,yA);brackets.push([cA,yA,ux,uz]);gnd([...gp,G,cA]);up(cA,yA)}
     else{const gp=groundPts(from,a);if(foot)gp[0]=foot;geos.push(...cableGeos([...gp,cA]));vcab(cA,gA,Y-0.1);posts.push([PA,gA,ux,uz,Y]);gnd([...gp,cA]);up(cA,Y-0.1)}
-    const pts=[];for(let j=0;j<=16;j++){const u=j/16;pts.push(new THREE.Vector3(cA[0]+(cB[0]-cA[0])*u,Y-0.1-sag*4*u*(1-u),cA[1]+(cB[1]-cA[1])*u))}
+    const pts=[];for(let j=0;j<=16;j++){const u=j/16;pts.push(new THREE.Vector3(cA[0]+(cB[0]-cA[0])*u,yA+(yB-yA)*u-sag*4*u*(1-u)*(wallAt?0.6:1),cA[1]+(cB[1]-cA[1])*u))}
     geos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),Math.max(16,Math.round(L*3)),0.035,6,false));pts.forEach(v=>P3.push([v.x,v.z,v.y]));
-    if(wallAt===1){   // from the span straight through the wall, then down its far face to the floor
-      const G0=[S[we+1][0],S[we+1][1]],G=face(G0,S[we][0]-G0[0],S[we][1]-G0[1],heightAt(G0[0],G0[1])+1),gG=heightAt(G[0],G[1]);hcab(cB,G,Y-0.1);vcab(G,Y-0.1,gG);brackets.push([cB,Y-0.1,-ux,-uz]);foot=G;up(G,Y-0.1);gnd([G])}
+    if(wallAt===1){   // from the span down the wall's face to the floor, and through the wall along the floor
+      const G0=[S[we+1][0],S[we+1][1]],G=face(G0,S[we][0]-G0[0],S[we][1]-G0[1],heightAt(G0[0],G0[1])+1),gG=heightAt(G[0],G[1]);vcab(cB,yB,gB+0.035);hcab(cB,G,gG+0.035);brackets.push([cB,yB,-ux,-uz]);foot=G;gnd([cB,G])}
     else{vcab(cB,gB,Y-0.1);posts.push([PB,gB,-ux,-uz,Y]);foot=cB;gnd([cB])}
     from=b;if(b===last)break}
   {const gp=groundPts(from,last);gp[0]=foot;geos.push(...cableGeos(gp));gnd(gp)}
@@ -1652,9 +1672,9 @@ function fountain(x,z){
     const near=(x-camera.position.x)**2+(z-camera.position.z)**2<8100;sp.visible=sp2.visible=near;if(!near)return;   // (the spray is only moved when near)
     const a=sp.geometry.attributes.position;for(let i=0;i<NJ;i++){const q=jr[i],an=q[0],rr=q[1],o=q[2],ph=(t*0.75+o)%1;a.setXYZ(i,x+Math.cos(an)*ph*rr,3.6+ph*0.5-ph*ph*1.35,z+Math.sin(an)*ph*rr)}a.needsUpdate=true;
     const b=sp2.geometry.attributes.position;for(let i=0;i<NS;i++){const q=sr[i],an=q[0],o=q[1],rad=q[2],ph=(t*1.6+o)%1,y0=rad>1?0.62:2.04;b.setXYZ(i,x+Math.cos(an)*(rad+ph*0.25),y0+ph*0.35-ph*ph*0.35,z+Math.sin(an)*(rad+ph*0.25))}b.needsUpdate=true});
-  // (a fountain in a walled place is only heard inside that place: its sound stops at the gate)
-  const Pz=pieceOfS(z),zone=Pz&&/^r\d/.test(Pz.id)?[Pz.zt,Pz.zb]:null;
-  colCirc(x,z,3.5);reserve(x,z,5.9);SNDS.push({k:'fountain',x,z,zone},{k:'splash',x,z,t:RS()*3,zone});
+  // (its sound depends only on how far away you are: louder as you come closer, fading away as you leave, and gone
+  // about 20 m off, so it is not heard outside its place's walls)
+  colCirc(x,z,3.5);reserve(x,z,5.9);SNDS.push({k:'fountain',x,z},{k:'splash',x,z,t:RS()*3});
 }
 
 // cabbage: a pale heart wrapped in layers of cupped, wavy leaves that open outwards
@@ -1854,11 +1874,13 @@ const clockFaceTex=canvasTex(512,512,c=>{c.fillStyle='#fffaf0';c.beginPath();c.a
 function archWindow(g,y,w,h,dark){const glass=dark?0x1d2a33:0x355c7d;blk(w,h,0.06,0,y,0.02,glass,g,true);const ag=new THREE.CylinderGeometry(w/2,w/2,0.06,32,1,false,Math.PI/2,Math.PI);ag.rotateX(Math.PI/2);mesh(ag,glass,0,y+h/2,0.02,g,true);
   [-1,1].forEach(sd=>blk(0.09,h,0.12,sd*(w/2+0.04),y,0.05,0xcfc3a8,g));mesh(new THREE.TorusGeometry(w/2+0.045,0.05,10,40,Math.PI),0xcfc3a8,0,y+h/2,0.05,g);blk(w+0.3,0.09,0.2,0,y-h/2-0.04,0.08,0xcfc3a8,g);
   if(!dark){blk(0.04,h,0.07,0,y,0.05,0xfffaf0,g,true);blk(w,0.04,0.07,0,y,0.05,0xfffaf0,g,true)}}
-// (lift: Match Maker Market's, whose laser tower stands hidden inside it. everything from the band at 8.2 m up (the top of
-// the tower, the clock, the belfry and its bell, the spire) is one part that rises off the tower while the laser charges)
+// (lift: Match Maker Market's, whose laser tower stands hidden inside it. the belfry with its bell and the roof above it
+// are one part that rises while the laser charges; an open storey like the belfry (stone piers at the corners and an arch
+// on each side, but no column in the arches) rises with it out of the clock stage, which stays where it is, and the laser
+// rises inside that storey)
 const CLOCKT={};
-function clockTower(tx,tz,lift){const H=11.8,hands=[],n0=scene.children.length,CUT=8.2;
-  blk(4.1,0.7,4.1,tx,0.35,tz,0xcfc3a8);if(lift){blk(3.6,CUT-0.7,3.6,tx,0.7+(CUT-0.7)/2,tz,0xe8d6b0);blk(3.6,H-CUT,3.6,tx,CUT+(H-CUT)/2,tz,0xe8d6b0)}else blk(3.6,H-0.7,3.6,tx,0.7+(H-0.7)/2,tz,0xe8d6b0);
+function clockTower(tx,tz,lift){const H=11.8,hands=[],n0=scene.children.length;
+  blk(4.1,0.7,4.1,tx,0.35,tz,0xcfc3a8);blk(3.6,H-0.7,3.6,tx,0.7+(H-0.7)/2,tz,0xe8d6b0);
   [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>{for(let y=0.75,i=0;y<H-0.3;y+=0.42,i++){const wx=i%2?0.62:0.42,wz=i%2?0.42:0.62;blk(wx,0.36,wz,tx+a*(1.83-wx/2),y+0.18,tz+b*(1.83-wz/2),0xcfc3a8)}});
   [4.6,8.1].forEach(y=>blk(3.86,0.2,3.86,tx,y,tz,0xcfc3a8));
   ['s','n','e','w'].forEach(f=>{const n=FACES[f],g=sgroup(tx+n[0]*1.8,0,tz+n[1]*1.8,Math.atan2(n[0],n[1]));archWindow(g,6.2,0.75,1.2);if(f!=='s'&&f!=='e')archWindow(g,3.2,0.7,1.1);
@@ -1887,13 +1909,20 @@ function clockTower(tx,tz,lift){const H=11.8,hands=[],n0=scene.children.length,C
   const vane=new THREE.Group();vane.position.set(tx,by+9.1,tz);scene.add(vane);const va=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.03,0.03),matBrass);vane.add(va);const vt=new THREE.Mesh(new _G.Cone(0.08,0.2,16),matBrass);vt.rotation.z=-Math.PI/2;vt.position.x=0.5;vane.add(vt);
   const vf=new THREE.Mesh(new THREE.PlaneGeometry(0.28,0.22),new THREE.MeshStandardMaterial({color:lin(0xc9a24a),side:THREE.DoubleSide,metalness:0.35,roughness:0.35}));vf.position.x=-0.42;vane.add(vf);
   anims.push(t=>{vane.rotation.y=Math.sin(t*0.13)*0.8});
-  if(lift){const UP=new THREE.Group();UP.userData.pc=BCTX;const bx=new THREE.Box3(),mv=[];scene.updateMatrixWorld(true);
-    for(let i=n0;i<scene.children.length;i++){const o=scene.children[i];bx.setFromObject(o);if(!bx.isEmpty()&&bx.min.y>=CUT-0.05)mv.push(o)}
+  if(lift){const UP=new THREE.Group();UP.userData.pc=BCTX;const bx=new THREE.Box3(),mv=[],D=2.6,cut=by-0.15;scene.updateMatrixWorld(true);
+    for(let i=n0;i<scene.children.length;i++){const o=scene.children[i];bx.setFromObject(o);if(!bx.isEmpty()&&bx.min.y>=cut)mv.push(o)}
     scene.add(UP);mv.forEach(o=>UP.add(o));
-    // (its fixed parts merged into a few meshes; the clock hands, the bell and the vane stay as they are, to move)
-    const anim=new Set([bell,vane,...hands.map(h=>h[0].parent)]),ST=new THREE.Group();UP.children.slice().forEach(o=>{if(!anim.has(o))ST.add(o)});UP.add(ST);mergeDeep(ST,true);
-    UP.traverse(o=>{if(o.isMesh)o.userData.liftPart=1});   // (the beam inside is never "blocked" by it: it is up out of the way by then)
-    Object.assign(CLOCKT,{x:tx,z:tz,up:UP,bell,cut:CUT,top:H+0.7})}
+    // the open storey, D tall, under the belfry floor: hidden inside the clock stage while the top is down (a little narrower
+    // than the stage, so nothing of it shows through the stage's walls), it comes up out of the stage with the top
+    {const y0=by-D,PW=0.66,PO=1.89-PW/2;
+     [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>blk(PW,D,PW,tx+a*PO,y0+D/2,tz+b*PO,0xe8d6b0,UP));
+     ['s','n','e','w'].forEach(f=>{const n=FACES[f],g=new THREE.Group();g.position.set(tx+n[0]*1.72,0,tz+n[1]*1.72);g.rotation.y=Math.atan2(n[0],n[1]);UP.add(g);
+       mesh(new THREE.TorusGeometry(1.16,0.12,12,48,Math.PI),0xcfc3a8,0,y0+D-1.42,0,g);blk(2.5,0.42,0.3,0,y0+D-0.24,0,0xe8d6b0,g);
+       [-1,1].forEach(sd=>blk(0.16,D-1.42,0.24,sd*1.16,y0+(D-1.42)/2,0,0xcfc3a8,g))})}   // (the arch's jambs down to the floor)
+    // (its fixed parts merged into a few meshes; the bell and the vane stay as they are, to move)
+    const anim=new Set([bell,vane]),ST=new THREE.Group();UP.children.slice().forEach(o=>{if(!anim.has(o))ST.add(o)});UP.add(ST);mergeDeep(ST,true);
+    UP.traverse(o=>{if(o.isMesh)o.userData.liftPart=1});   // (the beam is never "blocked" by it: by the time it fires, it shines out through an arch)
+    Object.assign(CLOCKT,{x:tx,z:tz,up:UP,bell,D,floor:by})}
   colBox(tx-2.05,tx+2.05,tz-2.05,tz+2.05);reserve(tx,tz,4);reserve(tx,tz+4.2,2);RS()}
 
 // ---- tall tower windmill ----
@@ -2585,7 +2614,7 @@ function annex1(z0){const c=z0-56;
   flat(new THREE.PlaneGeometry(22,16),triPatch(new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.9}),cobbleTex,0.28,0.03),0,0.023,c).receiveShadow=true;walkRect(-11,11,c-8,c+8);reserve(0,c,8.5);
   maypole(0,c);
   house(-19,z0-51,8,7,'e',0xf0e6d2,0x3f8f6a,-1.8);house(19,z0-53,8,7,'w',0xf2d4d9,0xc9573f,-2);
-  house(-19,z0-63.5,7,6,'e',0xdfe6f7,0xb5683a,-1.5,{hatch:1});   // (the laser tower rises out of this house, behind the village's last panel)house(19,z0-64,7,6,'w',0xfbe7b2,0x6d4a8f,0);
+  house(-19,z0-63.5,7,6,'e',0xdfe6f7,0xb5683a,-1.5,{hatch:{x:2.0,z:1.5,dir:-1}});   // (the laser tower rises out of this house, behind the village's last panel)house(19,z0-64,7,6,'w',0xfbe7b2,0x6d4a8f,0);
   cafeSet(-8.5,z0-60,'#ff9ecf');cafeSet(-6.5,z0-65,'#ffd23f');
   cart(10,z0-46.6,0.3);washingLine(-25,z0-55.5,-25,z0-59.5);
   bunting(-14.95,z0-50.5,14.95,z0-50.5,3.1,0.5);bunting(-15.45,z0-61.5,15.45,z0-61.5,3.1,0.5);
@@ -2958,10 +2987,11 @@ function buildCastle(z0){
   [[-15,z0-17.5],[-15,z0-24.5]].forEach(([x,z])=>bale(x,z));
   for(let i=0;i<4;i++){bannerPole(-2.7,z0-6-i*8,i);bannerPole(2.7,z0-10-i*8,i+1)}
   // the moat runs right across the island, out to the sea at both ends, fading into it (the drawbridge spans it)
-  {const mc=(mz0+mz1)/2,W=2*(Math.max(coastX(-1,mc),coastX(1,mc))+9);
-   flat(new THREE.PlaneGeometry(W,mz0-mz1),fadeAtSea(matWater,mc,true),0,0.07,mc).userData.water=1;flat(new THREE.PlaneGeometry(W,mz0-mz1-1),fadeAtSea(M(0x21435a),mc),0,0.05,mc);
-   [mz0,mz1].forEach(zz=>{[-1,1].forEach(sd=>{const e=coastX(sd,zz)+0.4,len=e;blk(len,0.22,0.35,sd*len/2,0.11,zz,0xb9ad96,scene,true)})});
-   colliders.push({t:'wbox',minX:-W/2,maxX:W/2,minZ:mz1,maxZ:mz0,on:true});waters.push({box:1,minX:-W/2,maxX:W/2,minZ:mz1-0.3,maxZ:mz0+0.3});SNDS.push({k:'water',box:1,minX:-W/2,maxX:W/2,minZ:mz1,maxZ:mz0})}
+  {const mc=(mz0+mz1)/2,xL=-(X_IN-0.5),xR=coastX(1,mc)+9,W=xR-xL,xc=(xL+xR)/2;
+   flat(new THREE.PlaneGeometry(W,mz0-mz1),fadeAtSea(matWater,mc,true),xc,0.07,mc).userData.water=1;flat(new THREE.PlaneGeometry(W,mz0-mz1-1),fadeAtSea(M(0x21435a),mc),xc,0.05,mc);
+   [mz0,mz1].forEach(zz=>{blk(-xL,0.22,0.35,xL/2,0.11,zz,0xb9ad96,scene,true);const e=coastX(1,zz)+0.4;blk(e,0.22,0.35,e/2,0.11,zz,0xb9ad96,scene,true)});
+   // (moat: the hill-side wall is built straight across it, not round it)
+   colliders.push({t:'wbox',minX:xL,maxX:xR,minZ:mz1,maxZ:mz0,on:true,moat:1});waters.push({box:1,minX:xL,maxX:xR,minZ:mz1-0.3,maxZ:mz0+0.3,moat:1});SNDS.push({k:'water',box:1,minX:xL,maxX:xR,minZ:mz1,maxZ:mz0})}
   // the drawbridge: hinged at the castle side, raised until puzzle 4 is solved, then lowered on its chains
   {const hz=zw+1.78,Lb=mz0+0.6-hz,pv=new THREE.Group();pv.position.set(0,0.4,hz);scene.add(pv);
    blk(4.9,0.24,Lb,0,-0.12,Lb/2,0x8a5a3b,pv);for(let zz=0.25;zz<Lb;zz+=0.5)blk(4.92,0.02,0.04,0,0.005,zz,0x7a4a2c,pv);[-1,1].forEach(s=>{blk(0.16,0.3,Lb,s*2.4,-0.05,Lb/2,0x6b4226,pv);[0.4,Lb-0.4].forEach(zz=>blk(0.2,0.08,0.2,s*2.3,0.05,zz,0x2b3a42,pv))});
@@ -3714,14 +3744,16 @@ function otter(cx,cz,mode,ph,ry,bench){const pose=mode==='bench'?'chair':mode===
     if(mode==='back'){g.position.set(cx+Math.cos(a)*0.7,0.07+Math.sin(t*1.6+ph)*0.015,cz+Math.sin(a)*0.35);g.rotation.y=a*1.5;tail.rotation.y=Math.sin(t*1.2+ph)*0.3;head.rotation.y=Math.sin(t*0.5+ph)*0.3}
     else{const x=cx+Math.cos(a)*5,z=cz+Math.sin(a)*1.6;g.position.set(x,Math.sin(t*3)*0.01,z);g.rotation.y=Math.atan2(-Math.sin(a)*5,Math.cos(a)*1.6);tail.rotation.y=Math.sin(t*5)*0.35;head.rotation.x=-0.15}})}
 function buildRiver(gz,o){const c=gz-GAP/2,hw=3.4,L=hw+1.8,H=0.85,deck=o.stone?0xd8cbb0:0xb98a5a;
-  const RW=2*(Math.max(coastX(-1,c),coastX(1,c))+9);   // out to the sea on both sides
-  flat(new THREE.PlaneGeometry(RW,hw*2+2.6),fadeAtSea(M(0xe6d2a0),c),0,0.024,c);
-  flat(new THREE.PlaneGeometry(RW,hw*2),fadeAtSea(matWater,c,true),0,0.072,c).userData.water=1;flat(new THREE.PlaneGeometry(RW,hw*2-1.6),fadeAtSea(M(0x2d7fae),c),0,0.05,c);
-  colliders.push({t:'wbox',minX:-RW/2,maxX:RW/2,minZ:c-hw+0.3,maxZ:c+hw-0.3,on:true});waters.push({box:1,minX:-RW/2,maxX:RW/2,minZ:c-hw,maxZ:c+hw});
-  // the river rises from a spring at the foot of the hill: a round pool ringed with stones, where its water wells up
-  {const sx=-X_IN+3.3;flat(new THREE.CircleGeometry(3.25,40),matWater,sx,0.074,c).userData.water=1;flat(new THREE.CircleGeometry(3.9,40),0xe6d2a0,sx,0.023,c);
-   for(let k=0;k<24;k++){const a=k/24*Math.PI*2;if(Math.cos(a)>0.5)continue;const R=3.75+RS()*0.35,sc=0.32+RS()*0.38,m=mesh(new _G.Sph(1,10,8),pick([0x9a968c,0xa9a59c,0x8a8478]),sx+Math.cos(a)*R,0.06,c+Math.sin(a)*R);m.scale.set(sc*1.35,sc*0.75,sc)}
-   colliders.push({t:'water',x:sx,z:c,rx:3.4,rz:3.4,on:true});waters.push({x:sx,z:c,rx:3.6,rz:3.6});SNDS.push({k:'water',x:sx,z:c,rx:3,rz:3});
+  // the river starts in its spring at the foot of the hill (it ends there, inside the spring's ring of stones and its sandy
+  // shore: nothing of it runs on past them over the grass) and runs out to the sea on the other side
+  const sx=-X_IN+3.3,xL=sx+0.5,xR=coastX(1,c)+9,RW=xR-xL,xc=(xL+xR)/2;
+  flat(new THREE.PlaneGeometry(RW,hw*2+2.6),fadeAtSea(M(0xe6d2a0),c),xc,0.024,c);
+  flat(new THREE.PlaneGeometry(RW,hw*2),fadeAtSea(matWater,c,true),xc,0.072,c).userData.water=1;flat(new THREE.PlaneGeometry(RW,hw*2-1.6),fadeAtSea(M(0x2d7fae),c),xc,0.05,c);
+  colliders.push({t:'wbox',minX:xL,maxX:xR,minZ:c-hw+0.3,maxZ:c+hw-0.3,on:true});waters.push({box:1,minX:xL,maxX:xR,minZ:c-hw,maxZ:c+hw});
+  // the spring: a round pool ringed with stones, where its water wells up (wide enough that the river's end lies inside it)
+  {flat(new THREE.CircleGeometry(3.62,48),matWater,sx,0.074,c).userData.water=1;flat(new THREE.CircleGeometry(4.95,48),0xe6d2a0,sx,0.023,c);
+   for(let k=0;k<28;k++){const a=k/28*Math.PI*2;if(Math.cos(a)>0.5)continue;const R=4.0+RS()*0.35,sc=0.32+RS()*0.38,m=mesh(new _G.Sph(1,10,8),pick([0x9a968c,0xa9a59c,0x8a8478]),sx+Math.cos(a)*R,0.06,c+Math.sin(a)*R);m.scale.set(sc*1.35,sc*0.75,sc)}
+   colliders.push({t:'water',x:sx,z:c,rx:3.75,rz:3.75,on:true});waters.push({x:sx,z:c,rx:3.95,rz:3.95});SNDS.push({k:'water',x:sx,z:c,rx:3.3,rz:3.3});
    anims.push((t,dt)=>{if(Math.random()<dt*3){const a=Math.random()*6.28,d=Math.random()*1.6;ripple(sx+Math.cos(a)*d,0.074,c+Math.sin(a)*d,0.3+Math.random()*0.4,1.5)}})}
   SNDS.push({k:'river',box:1,minX:-AW,maxX:AW,minZ:c-hw,maxZ:c+hw},{k:'splash',x:o.stone?12:-12,z:c,t:RS()*3});
   platforms.push({t:'ramp',minX:-1.7,maxX:1.7,minZ:c+1.3,maxZ:c+L,axis:'z',hA:H,hB:0,deck:true},{t:'box',minX:-1.7,maxX:1.7,minZ:c-1.3,maxZ:c+1.3,h:H,deck:true},{t:'ramp',minX:-1.7,maxX:1.7,minZ:c-L,maxZ:c-1.3,axis:'z',hA:0,hB:H,deck:true});
@@ -4227,8 +4259,8 @@ const AREA_COL={castle:0xe04a3a,windmill:0xf0b62e,adding:0xff8a3a,times:0x2fb3a6
 const XW=-(X_IN-0.5),TOWERS={},TWL=[],MARKERS=[],SHORTCUTS={},XGATES=[],MSPOTS=[];
 // is anything (other than the place's own end walls) standing in this strip-coordinate box of room r, or water?
 function lineBusy(r,x0,x1,z0,z1){const pc='r'+r;
-  if(waters.some(w=>w.box?(w.maxX>x0&&w.minX<x1&&w.maxZ>z0&&w.minZ<z1):(w.x+w.rx>x0&&w.x-w.rx<x1&&w.z+w.rz>z0&&w.z-w.rz<z1)))return true;
-  return colliders.some(c=>{if(c.dyn||!c.on||c.divider||(c.pc||pieceOfS(c.minZ!=null?(c.minZ+c.maxZ)/2:c.z).id)!==pc)return false;
+  if(waters.some(w=>!w.moat&&(w.box?(w.maxX>x0&&w.minX<x1&&w.maxZ>z0&&w.minZ<z1):(w.x+w.rx>x0&&w.x-w.rx<x1&&w.z+w.rz>z0&&w.z-w.rz<z1))))return true;
+  return colliders.some(c=>{if(c.dyn||!c.on||c.divider||c.moat||(c.pc||pieceOfS(c.minZ!=null?(c.minZ+c.maxZ)/2:c.z).id)!==pc)return false;
     return c.t==='box'||c.t==='wbox'?(c.maxX>x0&&c.minX<x1&&c.maxZ>z0&&c.minZ<z1):c.t==='circ'?(c.x+c.r>x0&&c.x-c.r<x1&&c.z+c.r>z0&&c.z-c.r<z1):false})}
 const lampMat=c=>new THREE.MeshStandardMaterial({color:lin(c),emissive:lin(c),emissiveIntensity:0.15,roughness:0.3});
 // (its iron parts are one merged mesh; a lantern built after the world is put together is also left out when far away)
@@ -4262,7 +4294,7 @@ function innerWall(r){const id=AREA_OF_ROOM[r],th=WALLTHEME[ROOMS[r].key]||'hedg
       const s=Math.abs(d-6.5)*0.5+Math.abs(Math.acos(Math.max(-1,Math.min(1,ux*bx+uz*bz)))-0.7)*1.4;
       if(!best||s<best.s)best={s,x,z,ux:-ux,uz:-uz}}}
    if(best&&id==='castle'){best.x=12;best.z=z0-64}   // (the castle's tower stands where its beam runs through the great sigil: see buildTowers)
-   if(id==='times'&&TIMESHOUSE.hatch){best={s:0,x:TIMESHOUSE.x,z:TIMESHOUSE.z,ux:1,uz:0,inHouse:1}}   // (inside the house behind the last panel: see towerExtras)
+   if(id==='times'&&TIMESHOUSE.hatch){best={s:0,x:TIMESHOUSE.tx,z:TIMESHOUSE.tz,ux:1,uz:0,inHouse:1}}   // (inside the house, right behind the last panel on its wall: see towerExtras)
    // Match Maker Market's stands hidden inside the clock tower; its cable goes in through the tower's wall on the panel's side
    if(id==='match'&&CLOCKT.up){const dx=p.pos.x-CLOCKT.x,dz=p.pos.z-CLOCKT.z,l=Math.hypot(dx,dz)||1;best={s:0,x:CLOCKT.x,z:CLOCKT.z,ux:dx/l,uz:dz/l,inClock:1}}
    // Odd and Even Pond's stands on a platform in the middle of the Even Pond. its cable comes to a post on the bank, on the
@@ -4274,7 +4306,7 @@ function innerWall(r){const id=AREA_OF_ROOM[r],th=WALLTHEME[ROOMS[r].key]||'hedg
      colCirc(best.shore[0],best.shore[1],0.14);reserve(best.shore[0],best.shore[1],0.6)}
    if(best){colCirc(best.x,best.z,1.25);reserve(best.x,best.z,2.6);
      TOWERS[id]={r,id,col,x:best.x,z:best.z,ux:best.ux,uz:best.uz,st:0,t:0,deck:best.deck||0,shore:best.shore};
-     ROOMS[r].towerPt=best.shore?best.shore.slice():best.inHouse?[best.x+3.75,best.z+2.6]:best.inClock?[best.x+best.ux*2.12,best.z+best.uz*2.12]:[best.x+best.ux*1.38,best.z+best.uz*1.38]}}   // (into the house or the clock tower through its wall)
+     ROOMS[r].towerPt=best.shore?best.shore.slice():best.inHouse?[TIMESHOUSE.wallX+0.06,best.z-1.05]:best.inClock?[best.x+best.ux*2.12,best.z+best.uz*2.12]:[best.x+best.ux*1.38,best.z+best.uz*1.38]}}   // (into the house or the clock tower through its wall)
   // lanterns: inside both loop gates
   MSPOTS.push({r,id,x:3.8,z:z0+1.9,face:[0,1]},{r,id,x:3.8,z:zBot-1.9,face:[0,-1]})}
 /* ---------- the hilltop ----------
@@ -6238,6 +6270,7 @@ const SHOTDEF={cluck:{r:22,v:0.05,e:[3,8]},quack:{r:26,v:0.05,e:[5,14]},baa:{r:3
 function srcPos(s,x,z){if(s.fn)return s.fn(x,z);if(s.o)return[s.o.x,s.o.z];if(s.box)return[Math.max(s.minX,Math.min(s.maxX,x)),Math.max(s.minZ,Math.min(s.maxZ,z))];
   if(s.rx){const dx=(x-s.x)/s.rx,dz=(z-s.z)/s.rz,q=Math.hypot(dx,dz);if(q<=1)return[x,z];return[s.x+dx/q*s.rx,s.z+dz/q*s.rz]}return[s.x,s.z]}
 function ambInit(){if(AMB.ready||!AC||!AC.createBiquadFilter)return;AMB.ready=true;
+  setTimeout(()=>{try{bellBuf()}catch(e){}},6500);   // (the market bell's sound is made ahead, a little after the start, not at its first strike)
   AMB.out=AC.createGain();AMB.out.gain.value=muted?0:1;AMB.out.connect(AC.destination);
   const len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;AMB.noise=buf;
   const chan=()=>{const g=AC.createGain();g.gain.value=0;if(AC.createStereoPanner){const p=AC.createStereoPanner();g.connect(p);p.connect(AMB.out);return{g,p}}g.connect(AMB.out);return{g,p:null}};
@@ -6253,7 +6286,6 @@ function ambInit(){if(AMB.ready||!AC||!AC.createBiquadFilter)return;AMB.ready=tr
    const c=chan();src.connect(hp);hp.connect(lp);lp.connect(c.g);src.start();AMB.fire=c}
   noiseLoop('wind',[['lowpass',260]]);AMB.wind.g.gain.value=0.008;
   [['wood',2.6],['metal',2.4],['slide',2.0],['lift',3.4],['bridge',4.5]].forEach(([k,D],i)=>setTimeout(()=>gsBuf(k,D),1500+i*700));   // gate sounds are made ahead of time
-  setTimeout(()=>{try{const T=TWL.find(T=>T.id==='castle');if(T&&T.fx&&T.fx.sig)sigilBuf(6*CHARGE/10,Math.max(1,T.fx.sig.drop))}catch(e){}},5400);   // (and the sigil's scrape)
   {const c=chan(),f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=650;[208,221,415].forEach((fr,i)=>{const o=AC.createOscillator();o.type='sawtooth';o.frequency.value=fr;const og=AC.createGain();og.gain.value=i===2?0.25:1;o.connect(og);og.connect(f);o.start()});f.connect(c.g);AMB.bees=c}
 }
 function shotOut(v,pan,t0){if(!isFinite(v))v=0;if(!isFinite(pan))pan=0;const g=AC.createGain();g.gain.value=v;if(AC.createStereoPanner){const p=AC.createStereoPanner();p.pan.value=pan*0.8;g.connect(p);p.connect(AMB.out)}else g.connect(AMB.out);return g}
@@ -7355,18 +7387,19 @@ function towerExtras(Tw,g,H,k,bd,fd,lw,TG){const fx={};
       Y=[0.1,0.42,0.74,0.26,0.9,0.58];   // (six balls, each at its own height, distance and speed; two go the other way round)
     // (they float up one after another, the lowest first, each over six seconds, so the last settles just before the beam fires)
     const rank=Y.map((y,i)=>Y.filter(v=>v<y).length);
-    fx.balls=C.map((c,i)=>{const a0=i*Math.PI/3,m=mesh(new _G.Sph(0.18,16,12),c,Math.cos(a0)*1.05,0.95,Math.sin(a0)*1.05,g);m.castShadow=true;return{m,a0,ang:a0,r:R[i],y:r1+(r2-r1)*Y[i],w:Wd[i],s0:rank[i]*1.32}});
+    fx.balls=C.map((c,i)=>{const a0=i*Math.PI/3,m=mesh(new _G.Sph(0.18,24,16),c,Math.cos(a0)*1.05,0.95,Math.sin(a0)*1.05,g);m.castShadow=true;m.receiveShadow=false;   // (no shadow speckle crawling over them as they move)
+    return{m,a0,ang:a0,r:R[i],y:r1+(r2-r1)*Y[i],w:Wd[i],s0:rank[i]*1.32}});
     fx.cyc={cols:C.map(c=>lin(c)),c:new THREE.Color()}}
-  if(Tw.id==='match'&&Tw.bell){const B=Tw.bell,y0=B.cut-g.position.y,A=Math.atan2(bd[1],bd[0]);fx.bell=B;
-    // four iron guide posts the clock tower's top slides up on, standing at the corners of its shaft (hidden inside it until
-    // it rises), turned so the beam leaves between two of them
-    for(let i=0;i<4;i++){const a=A+Math.PI/4+i*Math.PI/2,x=Math.cos(a)*1.45,z=Math.sin(a)*1.45;mesh(new _G.Cyl(0.07,0.07,B.D+0.3,10),0x3a3d42,x,y0+(B.D+0.3)/2,z,g);mesh(new _G.Cyl(0.11,0.11,0.12,10),0x3a3d42,x,y0+0.06,z,g)}}
+  if(Tw.id==='match'&&Tw.bell){fx.bell=Object.assign(Tw.bell,{g,gy:g.position.y});g.position.y-=Tw.bell.D}   // (it rises with the bell tower's top: see below)
   if(Tw.id==='castle'&&Tw.sig&&SIGIL.mesh){const top=SIGIL.y0+3.85;fx.sig={drop:top-(Tw.sig.ys-0.85),low:-1,wx:Tw.sig.wx,wz:Tw.sig.wz,snd:false}}
   if(Tw.id==='times'&&TIMESHOUSE.hatch){const n=Math.max(4,Math.round((H-1.4)/2.4)),y2=1.8+((H-1.4)-1.7)/(n-1),yN=1.8+((H-1.4)-1.7);
     // four ribbons, each at its own height between the second ring and the top one and its own distance out, so they never meet
+    // (they orbit above the house's roof once the tower is up, so they never pass through its walls or roof: each only appears
+    // once the tower has lifted it clear of the roof)
+    const yLo=Math.max(y2,TIMESHOUSE.top-g.position.y+0.8);
     const C=[0xff4f6a,0xffd23f,0x3d9be0,0x7cc35a],SEG=26,ribbons=C.map((c,i)=>{const P=new Float32Array((SEG+1)*2*3),g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.BufferAttribute(P,3));
       const I=[];for(let k=0;k<SEG;k++){const a=k*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}g2.setIndex(I);const m=new THREE.Mesh(g2,dbl(c,{roughness:0.55}));m.frustumCulled=false;m.visible=false;g.add(m);
-      return{m,P,g:g2,y:y2+(yN-y2)*(0.18+0.22*i),r:1.05+0.2*i,w:[0.8,-0.62,0.7,0.55][i],ang:i*Math.PI/2,len:2.2+0.3*(i%2)}});
+      return{m,P,g:g2,y:yLo+(yN-yLo)*(0.06+0.29*i),r:1.05+0.2*i,w:[0.8,-0.62,0.7,0.55][i],ang:i*Math.PI/2,len:2.2+0.3*(i%2)}});
     fx.rise={depth:H+2.6,gy:g.position.y,ribbons};g.position.y=fx.rise.gy-fx.rise.depth}
   if(Tw.id==='snow'){
     // the little snowflake on the shaft (as it always was, while the tower is off). when the tower charges it floats off,
@@ -7492,6 +7525,25 @@ function towerExtras(Tw,g,H,k,bd,fd,lw,TG){const fx={};
       const gm=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:0.8});gm.customProgramCacheKey=()=>'glassGrass';
       gm.onBeforeCompile=sh2=>{sh2.uniforms.uG=UG;sh2.vertexShader='attribute vec3 anc;uniform float uG;\n'+sh2.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfloat s=clamp((length(anc.xz)-uG)/0.6,0.0,1.0);transformed=anc+(transformed-anc)*s;')};
       const grass=new THREE.Mesh(gg,gm);grass.frustumCulled=false;g.add(grass);fx.ground=UG;
+      // a huge twin leaf on top of the tower, growing on a stem from the collar behind the lens. while the tower is off it
+      // is dead: brown, the stem wilted forward over the lens and one leaf hanging down right in front of it, so the lens is
+      // blocked. once the vines inside are alive it comes alive too: the stem slowly straightens and lifts the leaves up,
+      // they turn green and open out to either side, clear of the lens, just before the beam fires
+      {const tw=new THREE.Group();tw.position.set(-bd[0]*0.55*k,H+0.12,-bd[1]*0.55*k);tw.rotation.y=Math.atan2(bd[0],bd[1]);g.add(tw);
+       const SL=0.92,stemM=new THREE.MeshStandardMaterial({color:lin(0x6b4a22),roughness:0.8}),seg=[];let par=tw;
+       for(let i=0;i<4;i++){const j=new THREE.Group();if(i)j.position.y=SL;par.add(j);const c=new THREE.Mesh(new _G.Cyl(0.105-0.014*i,0.12-0.014*i,SL+0.06,14),stemM);c.position.y=SL/2;c.castShadow=true;j.add(c);seg.push(j);par=j}
+       // (each leaf: a smooth blade along its own +y, folded along the midrib and cupped a little, lighter along the rib and
+       // the side veins, darker at the edges and the base)
+       const LL=3.5,LW=2.1,S=22,P=[],C=[],I=[];
+       for(let i=0;i<=S;i++){const u=i/S,hw=LW/2*Math.pow(Math.sin(Math.PI*Math.min(1,u*1.02)),0.8)*(1-0.18*u),y=LL*u,cup=0.12*Math.sin(Math.PI*u);
+         for(let q=0;q<=4;q++){const v=q/2-1,x=v*hw,z=cup*(1-v*v)*-1+Math.abs(v)*hw*0.16;P.push(x,y,z);
+           const vein=Math.max(0,1-Math.abs(Math.abs(v)-0.5+0.25*Math.sin(u*S*1.7))*6)*0.12,k2=(q===2?1.22:0.82+0.1*(1-Math.abs(v)))*(0.9+0.1*u)+vein;C.push(k2,k2,k2)}}
+       for(let i=0;i<S;i++)for(let q=0;q<4;q++){const a=i*5+q;I.push(a,a+5,a+1,a+1,a+5,a+6)}
+       const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));lg.setAttribute('color',new THREE.Float32BufferAttribute(C,3));lg.setIndex(I);lg.computeVertexNormals();
+       const leafM=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:0.65,color:lin(0x7d5a2e)}),LA=new THREE.Mesh(lg,leafM),LB=new THREE.Mesh(lg,leafM);LA.castShadow=LB.castShadow=true;tw.add(LA,LB);
+       const Q=(x,y,z)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z));
+       fx.twin={tw,seg,SL,LA,LB,stemM,leafM,dead:[0.15,0.3,0.4,0.45],alive:[-0.05,-0.02,0,0.03],qa:[Q(Math.PI-0.18,0,0.1),Q(-0.2,0,0.95)],qb:[Q(-2.35,0,-0.35),Q(-0.2,0,-0.95)],
+         cd:[lin(0x6b4a22),lin(0x3f8a2f)],ld:[lin(0x7d5a2e),lin(0x4c9a35)]}}
       // (the meadow's own plants and grass are taken off the patch: it is bare until this grass grows)
       LODS.forEach(L=>{const m0=L.meshes[0];if(!m0||!m0.isInstancedMesh||!m0.instanceMatrix||m0.parent!==scene)return;const g0=m0.geometry;if(!g0.boundingSphere)g0.computeBoundingSphere();const gr=g0.boundingSphere.radius+g0.boundingSphere.center.length(),A=m0.instanceMatrix.array;let ch=false;
         for(let i=0;i<L.n;i++){const o=i*16,sc=Math.hypot(A[o],A[o+1],A[o+2]);if(sc===0||gr*sc>1.3)continue;if(Math.hypot(A[o+12]-gx,A[o+14]-gz)<RG-0.3){for(let q=0;q<16;q++)A[o+q]=0;ch=true}}if(ch)m0.instanceMatrix.needsUpdate=true})}}}
@@ -7520,40 +7572,6 @@ function towerExtras(Tw,g,H,k,bd,fd,lw,TG){const fx={};
       const oc=mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),28,0.035,6,false),matCableOff,0,0,0,g);oc.castShadow=true;
       const L=ROOMS[Tw.r].list,lp=L[L.length-1];if(lp&&lp.cables)lp.cables.push(vc,oc)}}
   return fx}
-// the sigil sliding down the keep wall on its iron runners, made once into a sound buffer: a screech of metal on metal like
-// a train braking, following how fast it moves (it starts with a lurch, is quickest halfway, and eases to a stop). stereo,
-// the two sides a little different, so it sounds wide. played quietly, and quieter with distance
-function sigilBuf(D,drop){const k=D.toFixed(2)+'|'+drop.toFixed(2);if(sigilBuf.k===k)return sigilBuf.b;
-  // iron on iron, like a train's wheels braking on the rails: a piercing squeal that wavers in pitch and swells and fades as
-  // the grip catches and slips, a second squeal coming and going against it, the hiss of grinding metal and the low rumble
-  // of the great weight under it all; then a heavy clank as it comes to rest
-  const sr=AC.sampleRate,N=Math.floor(sr*(D+1.3)),buf=AC.createBuffer(2,N,sr),TAU=Math.PI*2;
-  for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch),R=mulberry32(913+ch*61),rnd=()=>R()*2-1,c1=R()*TAU,c2=R()*TAU,c3=R()*TAU,det=ch?1.003:0.998;
-    // (a band-pass at 3.4 kHz for the grinding hiss)
-    const w0=TAU*3400/sr,al=Math.sin(w0)/(2*1.1),b0=al/(1+al),b2=-al/(1+al),a1=-2*Math.cos(w0)/(1+al),a2=(1-al)/(1+al);let x1=0,x2=0,y1=0,y2=0;
-    let p1=0,p2=0,p3=0,q1=0,amp=0.2,goal=0.7,nextG=0,amp2=0,goal2=0,nextG2=0,brown=0,clank=0,ck=[0,0,0],hit=false;
-    for(let n=0;n<N;n++){const t=n/sr,u=Math.min(1,t/D),moving=t<D,sp=moving?Math.min(1,6*u*(1-u)/1.5):0;
-      const env=moving?Math.min(1,t/0.3)*Math.min(1,(D-t)/0.35):0;
-      // the grip catching and slipping: the squeal's loudness heads for a new level every few tens of milliseconds
-      if(t>=nextG){goal=0.25+0.75*Math.pow(R(),0.6);nextG=t+0.04+R()*0.22}amp+=(goal-amp)*Math.min(1,18/sr*60);
-      if(t>=nextG2){goal2=R()<0.45?0:0.3+0.6*R();nextG2=t+0.15+R()*0.6}amp2+=(goal2-amp2)*Math.min(1,6/sr*60);
-      // its pitch: about 2.2 kHz, a little higher at speed, wandering slowly with a fast flutter
-      const wob=0.022*Math.sin(TAU*0.31*t+c1)+0.013*Math.sin(TAU*0.83*t+c2)+0.006*Math.sin(TAU*2.7*t+c3)+0.0035*Math.sin(TAU*7.3*t),f=2180*det*(1+0.1*sp+wob);
-      p1+=TAU*f/sr;p2+=TAU*f*2.01/sr;p3+=TAU*f*2.97/sr;q1+=TAU*f*1.37*(1+0.5*wob)/sr;
-      const flutter=1+0.18*Math.sin(TAU*31*t+c2)*Math.sin(TAU*3.1*t);
-      const squeal=(Math.sin(p1)+0.35*Math.sin(p2)+0.12*Math.sin(p3))*amp*flutter+0.55*Math.sin(q1)*amp2;
-      // the grinding hiss and the rumble
-      const x=rnd(),y=b0*x+b2*x2-a1*y1-a2*y2;x2=x1;x1=x;y2=y1;y1=y;
-      brown=brown*0.996+rnd()*0.03;
-      let s=env*(0.42*squeal*(0.45+0.55*sp)+0.9*y*(0.25+0.75*sp)+0.8*brown*(0.3+0.7*sp));
-      // coming to rest: a heavy iron clank, ringing a moment
-      if(!hit&&t>=D){hit=true;clank=1}
-      if(clank>0.0005){ck[0]+=TAU*92/sr;ck[1]+=TAU*317/sr;ck[2]+=TAU*733/sr;s+=clank*(0.9*Math.sin(ck[0])+0.45*Math.sin(ck[1])+0.25*Math.sin(ck[2])+rnd()*0.4*clank);clank*=Math.exp(-1/(0.22*sr))}
-      d[n]=s}
-    let mx=0;for(let n=0;n<N;n++)mx=Math.max(mx,Math.abs(d[n]));const g=mx>0?0.9/mx:1;for(let n=0;n<N;n++)d[n]*=g}
-  sigilBuf.k=k;sigilBuf.b=buf;return buf}
-function sigilSound(S){if(!AC||!AMB.ready||muted)return;const d=Math.hypot(S.wx-camera.position.x,S.wz-camera.position.z),v=0.42*Math.pow(Math.max(0,1-d/90),1.5);if(v<0.02)return;
-  const src=AC.createBufferSource();src.buffer=sigilBuf(6*CHARGE/10,Math.max(1,S.drop||4.5));src.connect(shotOut(v,0));src.start(AC.currentTime+0.02)}
 const HR=9;   // the receivers' height: their dishes are about 10 m up, above the trees round the foot of the hill
 {const TG=new THREE.Vector3(),up=new THREE.Vector3(0,1,0),rc=new THREE.Raycaster(),q={},t0=performance.now();
  scene.updateMatrixWorld(true);const solids=[];
@@ -7595,7 +7613,7 @@ const HR=9;   // the receivers' height: their dishes are about 10 m up, above th
    let H=12;if(!ok(H)){let lo=12,hi=42;if(ok(hi)){while(hi-lo>0.75){const m=(lo+hi)/2;if(ok(m))hi=m;else lo=m}}H=Math.ceil(hi)}
    while(H<42&&!ok(H,true))H+=1;
    // Match Maker Market's stands inside the clock tower with its lens up in the tower's top (10.8 m), hidden until the top lifts
-   if(Tw.id==='match'&&CLOCKT.up){H=10.8-LY-gy;Tw.bell={up:CLOCKT.up,bell:CLOCKT.bell,cut:CLOCKT.cut,D:3.8,ph:0,k:0}}
+   if(Tw.id==='match'&&CLOCKT.up){H=CLOCKT.floor+CLOCKT.D*0.5-LY-gy;Tw.bell={up:CLOCKT.up,bell:CLOCKT.bell,D:CLOCKT.D,ph:0,k:0}}
    // Place Value Castle's tower is only as tall as it takes for its beam to run straight into the great sigil on the keep,
    // which stands in the way until the tower charges and then slides down the keep wall out of the beam's way
    if(Tw.id==='castle'&&SIGIL.mesh){const Pc=PIECES.byId['r'+Tw.r],sw=S2W(-10.8,z0s[Tw.r]-57,Pc,{}),ex=TG.x-wx,ez=TG.z-wz,l2=ex*ex+ez*ez,ts=((sw.x-wx)*ex+(sw.z-wz)*ez)/l2,hd=Math.hypot(wx+ex*ts-sw.x,wz+ez*ts-sw.z);
@@ -7664,9 +7682,22 @@ function towerOff(T){T.quiet=false;if(T.rx){T.rx.rm.emissiveIntensity=0.06;T.rx.
 function towerOn(T){T.quiet=true;T.st=3;T.t=0;T.bm.visible=true;T.bm.scale.set(1,T.BL,1);T.motes.visible=true;T.ind.emissiveIntensity=2;T.lens.scale.setScalar(1)}
 // twenty seconds of charging (CHARGE): a soft hum that slowly climbs in pitch under a gentle, slowly quickening pulse, with a faint
 // electric fizz swelling beneath it
-function towerBell(T){if(!AC||!AMB.ready||muted)return;const v=0.55*Math.pow(Math.max(0,1-Math.hypot(T.wx-camera.position.x,T.wz-camera.position.z)/130),1.4);if(v<0.02)return;
-  const o=shotOut(v,towerPan(T)),t=AC.currentTime+0.01;[[0.5,3.4,0.55],[1,2.6,1],[1.2,1.8,0.5],[1.5,1.4,0.32],[2,1.2,0.45],[2.51,0.8,0.18],[3.01,0.5,0.1]].forEach(([m,d,a])=>ping(o,294*m,t,d,0.32*a));
-  hiss(o,t,0.06,'bandpass',3200,1.5,0.12)}   // (and the clang of the clapper)
+// the market's bell, made once into a sound buffer: a real bronze bell's partials (hum, prime, minor third, fifth, nominal
+// and the high ones above), each a pair a fraction of a hertz apart so the note warbles as it dies away, the low ones
+// ringing on for seconds and the high ones fading fast; the clang of the clapper; and the tower's echo round it all
+function bellBuf(){if(bellBuf.b)return bellBuf.b;const sr=AC.sampleRate,N=Math.floor(sr*7.5),buf=AC.createBuffer(2,N,sr),TAU=Math.PI*2,F=246;
+  const P=[[0.5,0.42,6.5],[1,0.62,4.6],[1.183,0.5,3.6],[1.506,0.3,2.7],[2,0.85,2.3],[2.514,0.36,1.6],[2.662,0.26,1.35],[3.011,0.21,1.1],[3.343,0.12,0.9],[4.166,0.12,0.7],[5.433,0.08,0.45],[6.796,0.05,0.32]];
+  for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch),R=mulberry32(377+ch*41);
+    P.forEach(([m,a,T],i)=>{const f=F*m,beat=0.35+R()*1.1,ph1=R()*TAU,ph2=R()*TAU,w1=TAU*f/sr,w2=TAU*(f+beat)/sr,k=Math.exp(-1/(T*sr)),bloom=i>=4?0.004:0.012;let env=1;
+      for(let n=0;n<N;n++){const t=n/sr,att=Math.min(1,t/bloom);d[n]+=a*env*att*(0.62*Math.sin(w1*n+ph1)+0.38*Math.sin(w2*n+ph2));env*=k}});
+    // the clapper: a short bright clang of noise and metal
+    let lp=0;for(let n=0;n<sr*0.06;n++){const t=n/sr,x=R()*2-1;lp+=(x-lp)*0.55;d[n]+=(x-lp)*0.5*Math.exp(-t/0.012)+0.25*Math.sin(TAU*1870*t)*Math.exp(-t/0.02)}
+    // the echo off the tower and the houses round the square: a handful of quieter, softer copies
+    const src=Float32Array.from(d);[[0.083,0.32],[0.137,0.24],[0.211,0.18],[0.317,0.12],[0.455,0.08],[0.62,0.05]].forEach(([dt,g])=>{const o=Math.floor((dt+ch*0.009)*sr);let s1=0;for(let n=o;n<N;n++){s1+=(src[n-o]-s1)*0.35;d[n]+=s1*g}})
+    let mx=0;for(let n=0;n<N;n++)mx=Math.max(mx,Math.abs(d[n]));const g=mx>0?0.9/mx:1;for(let n=0;n<N;n++){d[n]*=g*Math.min(1,(N-n)/(0.3*sr))}}
+  return bellBuf.b=buf}
+function towerBell(T){if(!AC||!AMB.ready||muted)return;const v=0.6*Math.pow(Math.max(0,1-Math.hypot(T.wx-camera.position.x,T.wz-camera.position.z)/150),1.3);if(v<0.02)return;
+  const src=AC.createBufferSource();src.buffer=bellBuf();src.playbackRate.value=0.995+Math.random()*0.01;src.connect(shotOut(v,towerPan(T)));src.start(AC.currentTime+0.01)}
 function towerCharge(T){T.st=1;T.t=0;T.ind.emissiveIntensity=2;if(!AC||!AMB.ready)return;
   const t=AC.currentTime+0.03,out=AC.createGain();out.gain.value=towerVol(T);let pn=null;if(AC.createStereoPanner){pn=AC.createStereoPanner();pn.pan.value=towerPan(T)*0.8;out.connect(pn);pn.connect(AMB.out)}else out.connect(AMB.out);T.snd={out,pn,age:0};
   const bus=AC.createGain();bus.gain.setValueAtTime(0.0001,t);const D=CHARGE;bus.gain.exponentialRampToValueAtTime(0.045,t+D/4);bus.gain.linearRampToValueAtTime(0.11,t+D-0.4);bus.gain.exponentialRampToValueAtTime(0.0001,t+D+0.2);bus.connect(out);
@@ -7702,12 +7733,12 @@ animsW.push((t,dt)=>{const sm=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)
   if(fx.wind){const Wd=fx.wind,st=T.st===0?0:Math.max(0.2,ct/10),nOn=T.st===3?Wd.list.length:ct/9.5*Wd.list.length;Wd.g.visible=st>0;
     if(st>0)Wd.list.forEach((w,i)=>{const on=Math.max(0,Math.min(1,nOn-i));w.m.visible=on>0;w.t+=dt*(0.22+0.4*st)*w.spd;if(w.t>=1){w.t-=1;w.respawn()}if(!on)return;
       w.m.position.set(w.x+Math.sin(t*1.7+w.ph)*0.15,w.y+Math.sin(t*1.1+w.ph)*0.12,8-11.5*w.t);w.mat.color.setScalar(Math.sin(Math.PI*w.t)*0.85*(0.5+0.5*st)*on)})}
-  // (Match Maker Market: the clock tower's top rises off it over the first 17 seconds of the charge and shows the laser
-  // inside, while the bell swings and rings once a second; it stays up once the laser is on)
-  if(fx.bell){const B=fx.bell,bl=B.bell;B.up.position.y=B.D*sm(ct/8.5);
+  // (Match Maker Market: the belfry and roof rise over the first 17 seconds of the charge, the open storey coming up beneath
+  // them, and the laser rises inside it, while the bell swings and rings once a second; they stay up once the laser is on)
+  if(fx.bell){const B=fx.bell,bl=B.bell,e=sm(ct/8.5);B.up.position.y=B.D*e;B.g.position.y=B.gy-B.D*(1-e);
     if(T.st===1){bl.userData.ring=true;B.ph+=dt;bl.rotation.x=0.38*Math.sin(B.ph*Math.PI)*Math.min(1,B.ph/0.5);const k=Math.floor(B.ph+0.5);if(k!==B.k){B.k=k;if(k>0)towerBell(T)}}
     else{if(bl.userData.ring){bl.userData.ring=false;bl.rotation.x=0}B.ph=0;B.k=0}}
-  if(fx.sig){const low=sm(ct/6);if(T.st===1&&!fx.sig.snd){fx.sig.snd=true;sigilSound(fx.sig)}if(T.st!==1)fx.sig.snd=T.st!==0;
+  if(fx.sig){const low=sm(ct/6);   // (silently)
     if(low!==fx.sig.low){fx.sig.low=low;SIGIL.mesh.position.y=SIGIL.y0-fx.sig.drop*low;if(SIGIL.halo)SIGIL.halo.position.y=SIGIL.hy0-fx.sig.drop*low}}
   if(fx.balls){fx.balls.forEach((b,i)=>{const f=sm((ct-b.s0)/3);if(T.st===0)b.ang=b.a0;else b.ang+=dt*b.w*f;const r=1.05+(b.r-1.05)*f,y=0.95+(b.y-0.95)*f+0.05*f*Math.sin(t*1.4+i*1.7);b.m.position.set(Math.cos(b.ang)*r,y,Math.sin(b.ang)*r)})}
   // (Adding Garden's beam, lens and sparks go round the six ball colours, a second each, melting from one into the next)
@@ -7718,9 +7749,10 @@ animsW.push((t,dt)=>{const sm=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)
     T.lensM.color.copy(c);T.lensM.emissive.copy(c);Y.mm.emissive.copy(c);Y.mm.color.copy(c);if(T.rx){T.rx.cm.emissive.copy(c);T.rx.cm.color.copy(c)}}
   if(fx.rise){const R=fx.rise,op=sm(ct/2.5),ex=sm((ct-2.5)/6),H=TIMESHOUSE.hatch;
     // the ridge section lifts a little, then slides along the ridge to uncover the opening; the tower then rises out of the ground
-    H.position.y=TIMESHOUSE.y+0.07*Math.min(1,op/0.15);H.position.z=TIMESHOUSE.z+TIMESHOUSE.slide*sm((op-0.15)/0.85);T.g.position.y=R.gy-R.depth*(1-ex);
-    const show=ct>2.5,f=sm((ct-2.5)/1.2);R.ribbons.forEach((b,i)=>{b.m.visible=show;if(!show){b.ang=i*Math.PI/2;return}b.ang+=dt*b.w*(0.4+0.6*f);
-      const P=b.P,wd=0.17*f;for(let k=0;k<=26;k++){const u=k/26,a=b.ang-Math.sign(b.w)*u*b.len/b.r,fl=0.09*Math.sin(t*3.1+u*7+i)*(0.3+u),rr=b.r+0.05*Math.sin(t*2+u*5+i),x=Math.cos(a)*rr,z=Math.sin(a)*rr,y=b.y+fl+0.04*Math.sin(t*1.3+i);
+    // (the cover lifts off the roof square to its slope, then slides along the roof to the right of the panel)
+    {const lf=Math.min(1,op/0.15),L=TIMESHOUSE.lift;H.position.set(TIMESHOUSE.x+L[0]*lf,TIMESHOUSE.y+L[1]*lf,TIMESHOUSE.z+TIMESHOUSE.slide*sm((op-0.15)/0.85))}T.g.position.y=R.gy-R.depth*(1-ex);
+    const show=ct>2.5,f=sm((ct-2.5)/1.2);R.ribbons.forEach((b,i)=>{const clr=Math.max(0,Math.min(1,(T.g.position.y+b.y-(TIMESHOUSE.top+0.4))/0.6)),vis=show&&clr>0;b.m.visible=vis;if(!vis){if(!show)b.ang=i*Math.PI/2;return}b.ang+=dt*b.w*(0.4+0.6*f);
+      const P=b.P,wd=0.17*f*clr;for(let k=0;k<=26;k++){const u=k/26,a=b.ang-Math.sign(b.w)*u*b.len/b.r,fl=0.09*Math.sin(t*3.1+u*7+i)*(0.3+u),rr=b.r+0.05*Math.sin(t*2+u*5+i),x=Math.cos(a)*rr,z=Math.sin(a)*rr,y=b.y+fl+0.04*Math.sin(t*1.3+i);
         const tw=0.35*Math.sin(t*2.4+u*6+i),ox=Math.cos(a)*Math.sin(tw)*wd,oz=Math.sin(a)*Math.sin(tw)*wd,oy=Math.cos(tw)*wd;const q=k*6;P[q]=x-ox;P[q+1]=y-oy;P[q+2]=z-oz;P[q+3]=x+ox;P[q+4]=y+oy;P[q+5]=z+oz}
       b.g.attributes.position.needsUpdate=true;b.g.computeVertexNormals()})}
   if(fx.flake){const F=fx.flake;if(T.st===0)F.spin=0;
@@ -7736,12 +7768,18 @@ animsW.push((t,dt)=>{const sm=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)
     F.glow.visible=F.gl>0;F.glow.material.opacity=0.55*F.gl*(0.85+0.15*Math.sin(t*2.2));
     const av=Math.pow(ct/10,1.4);F.au.visible=av>0;F.AU.uOp.value=av;F.AU.uT.value+=dt;
     const fg=sm(ct/10);F.floor.visible=ct>0;F.fm.opacity=0.9*Math.min(1,ct/1.5);F.floor.scale.setScalar(0.3+(F.fr-0.3)*fg);F.floor.rotation.z=0.4*fg}
-  // (Glasshouse: first the roots come alive, from their ends in towards the tower, in the first 4.5 tenths of the charge;
-  // then the line between dead and living climbs the vines, reaching the top just before the beam fires)
-  if(fx.roots){const R0=fx.rootR+0.3;fx.roots.value=T.st===0?R0:R0-(R0-0.8)*Math.min(1,ct/4.5)}
+  // (Glasshouse: first the roots come alive, from their ends in towards the tower, in the first 3.5 tenths of the charge;
+  // then the line between dead and living climbs the vines, reaching the top three quarters of the way through)
+  if(fx.roots){const R0=fx.rootR+0.3;fx.roots.value=T.st===0?R0:R0-(R0-0.8)*Math.min(1,ct/3.5)}
+  // (the twin leaf on top comes alive once the vines are: rising, greening and opening out, from 7.6 to 9.6)
+  if(fx.twin){const W=fx.twin,p=T.st===0?0:sm((ct-7.6)/2),q=new THREE.Quaternion();let a=0,y=0,z=0;
+    W.seg.forEach((j,i)=>{j.rotation.x=W.dead[i]+(W.alive[i]-W.dead[i])*p+(p>0.99?0.02*Math.sin(t*1.3+i):0);a+=j.rotation.x;y+=W.SL*Math.cos(a);z+=W.SL*Math.sin(a)});
+    [[W.LA,W.qa,1],[W.LB,W.qb,-1]].forEach(([L,qq,s])=>{L.position.set(0,y,z);q.copy(qq[0]).slerp(qq[1],p);L.quaternion.copy(q);const sc=0.86+0.14*p;L.scale.set(sc*(0.8+0.2*p),sc,sc);
+      if(p>0.99)L.rotation.z+=s*0.03*Math.sin(t*1.1)});
+    W.stemM.color.copy(W.cd[0]).lerp(W.cd[1],p);W.leafM.color.copy(W.ld[0]).lerp(W.ld[1],p);W.leafM.emissive.copy(W.leafM.color).multiplyScalar(0.3)}   // (a thin leaf lets light through: its shaded side never goes black)
   // (and the bare earth round the tower greens over, from the outside in, with grass growing up through it, over most of the charge)
   if(fx.ground)fx.ground.value=T.st===0?fx.rootR+1.6:fx.rootR+1.4-(fx.rootR+2.0)*sm(ct/8.5);
-  if(fx.vine)fx.vine.value=T.st===0?-0.1:-0.05+1.12*Math.max(0,Math.min(1,(ct-4.5)/5.3));
+  if(fx.vine)fx.vine.value=T.st===0?-0.1:-0.05+1.12*Math.max(0,Math.min(1,(ct-3.5)/4));
   if(fx.falls){const F=fx.falls;let any=false;F.list.forEach(w=>{const e=(ct-w.c0)*CHARGE/10;if(e<=0){if(w.m.visible){w.m.visible=false;w.foam.visible=false}return}any=true;
       // the water's leading edge falls from the ring (its curtain is drawn down to there), thickening as it pours, and foams once it reaches the pond
       const sf=e*w.rate,p=Math.min(1,e/w.ramp),fp=Math.max(0,Math.min(1,(sf-w.sw)/0.5));w.m.visible=true;w.g.setDrawRange(0,Math.min(F.NJ,Math.ceil(sf/w.sw*F.NJ))*F.M*6);w.m.material.opacity=0.15+0.5*p;
@@ -8009,6 +8047,12 @@ function goToPad(){px=ELEV.cx;pz=ELEV.cz+3.4;ph=H_TOP;yaw=Math.PI;pitch=0}
 function goToStart(){const w=S2W(3.0,ISL_N-0.8,PIECES.byId.start,{});px=w.x;pz=w.z;ph=heightW(px,pz);yaw=0;pitch=0}
 refreshWorld();updateHud();camera.position.set(px,EYE,pz);
 paintMayor();
+// things that move get textures that move with them: the gates' leaves, the drawbridge, the towers' moving parts, the
+// bell tower's top, the lift, the rocket and the playground at once; anything else the first time it is seen to move
+{const add=o=>stickTex(o);[gates,ENTR,XGATES,Object.values(SHORTCUTS)].forEach(L=>(L||[]).forEach(g=>g&&g.leaves&&g.leaves.forEach(add)));add(BRIDGE.pv);add(CLOCKT.up);add(TIMESHOUSE.hatch);add(ELEV.cab);add(ROCKET.g);add(PLAY.rg);add(PLAY.seesaw);
+ TWL.forEach(T=>{const fx=T.fx||{};if(T.id==='times'||T.id==='match')add(T.g);if(fx.sails)add(fx.sails);if(fx.balls)fx.balls.forEach(b=>add(b.m))});if(SIGIL.mesh)add(SIGIL.mesh);
+ const watch=[];scene.updateMatrixWorld(true);scene.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&(Array.isArray(o.material)?o.material.some(worldTri):worldTri(o.material)))watch.push([o,o.matrixWorld.clone()])});
+ let tick=0;animsW.push(()=>{if(++tick%15||!watch.length)return;for(let i=watch.length-1;i>=0;i--){const [o,m]=watch[i];if(!o.matrixWorld.equals(m)){stickTex(o);watch.splice(i,1)}}})}
 requestAnimationFrame(frame);
 })();
 </script>
