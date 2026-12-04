@@ -180,6 +180,20 @@ The next batch added the Snowflake Hollow auroras and floor pattern and the glas
 
 The batch after that added the glasshouse's cherry tree and its raised glass pavilion, the Windmill Hill tower's mast, sails and wind streaks, two more balls on the Adding Garden tower, and roots round the glasshouse tower. Draw calls rose slightly, to **1,635** at the Welcome Garden, **833** in the castle courtyard and **1,103** in the Times village. The cherry tree is drawn with a few instanced meshes: one for about 1,000 blossom clusters (about 100,000 triangles), one for the blossom masses, and one each for the falling and fallen petals. The falling petals move only while you're within 45 m. Moving parts now cast shadows only within 40 m, which also stops shadows from things you can't see.
 
+A later batch rebuilt Match Maker Hall, which now rises with its tower behind mirror walls, and made the beach's lighthouse its laser tower, with a storm while it charges. These were measured where they stand, with the same settings. Each spot shows two figures because frames alternate: every second frame also redraws the sun's shadow map.
+
+| Spot | Draw calls |
+|---|---|
+| Inside the hall by the door, tower off | 1,211–1,233 / 1,505–1,526 |
+| Same spot, tower on, hall risen | 1,235–1,239 / 1,502–1,512 |
+| Same spot, while the mirrors' picture is taken | 1,769–1,898 / 2,048–2,220 |
+| On the beach pier facing the lighthouse, tower off | 847–876 / 1,133–1,156 |
+| Same spot, in the storm | 857–881 / 1,152–1,185 |
+| Same spot, after (rainbow) | 842–858 / 1,131–1,157 |
+
+- **Mirror walls:** the mirrors show a cube picture of the hall, fitted to its walls. The picture is 256 pixels a face. One face is rendered per frame, without a shadow pass, and only while you're within 50 m and the walls are up. A picture takes six frames, and one or two more follow straight after so the mirrors reflect each other. Pictures are retaken as the hall grows and whenever the light has changed through the day, about every 45 s. Those frames cost about 550–700 more draw calls; between them the risen hall costs the same as before.
+- **Lighthouse storm:** the cloud, rain, spray, mist, rings on the water, lightning and rainbow add about 20 draw calls while they show. Before and after the storm they cost nothing, because each part is hidden whenever it isn't needed.
+
 ## Measuring it yourself
 
 Open `index.html?perf` and walk to the Welcome Garden, the castle courtyard and the Times village. On a desktop GPU, compare fps, GPU ms and draw calls with the tables above. Then turn Settings → Limit frame rate off to see the uncapped figures on a fast screen.

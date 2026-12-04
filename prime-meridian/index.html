@@ -552,8 +552,10 @@ const ROOMS=[
     {type:'mult',W:7,H:7,k:7,need:7,near:true,wind:0.6}]},
   {name:'Odd and Even Pond',topic:'Odd and even numbers',
    // (the fifth to seventh stand along the big pond's south shore, facing the walkway, with the pond behind them; the last
-   // stands by the Even Pond with its back to it: finish it and you are looking at the laser tower)
-   spots:[[-3.6,-6.5,'e'],[0,-19.2,'s'],[3,-27,'e'],[-15.2,-33.93,'s','wall'],[-7,-36.2,'n'],[1.5,-36.2,'n'],[9,-36.2,'n'],[10.5,-51,'s']],spanLegs:[2],panels:[
+   // stands by the Even Pond with its back to it: finish it and you are looking at the laser tower. spanLegs: the cable
+   // into the third runs along the back of the second, to the pier's corner, and is strung from a post there straight
+   // across the water to a post on the island's tip, then along the grass to the third: square to the pond, no diagonal)
+   spots:[[-3.6,-6.5,'e'],[0,-19.2,'s'],[3,-27,'e'],[-15.2,-33.93,'s','wall'],[-7,-36.2,'n'],[1.5,-36.2,'n'],[9,-36.2,'n'],[10.5,-51,'s']],spanLegs:{2:[[1.75,-19.35],[1.75,-27]]},panels:[
     {type:'sep',W:3,H:3,fill:1,maxN:10},
     {type:'sep',W:3,H:3,fill:1,maxN:20,start:[0,0],end:[2,2]},
     {type:'sep',W:4,H:4,fill:0.8,maxN:20},
@@ -563,7 +565,10 @@ const ROOMS=[
     {type:'sep',W:6,H:6,minRegions:5,fill:0.7,maxN:150,wind:0.65,start:[2,5],end:[3,0]},
     {type:'sep',W:7,H:7,minRegions:5,fill:0.55,maxN:200,wind:0.6}]},
   {name:'Match Maker Market',topic:'Adding, taking away, times',scatter:{trees:12},
-   spots:[[-5.8,-12.5,'e'],[-6.4,-27,'e'],[6.4,-27,'w'],[14,-37.12,'s','wall'],[-3.6,-46,'s'],[14,-49,'w'],[-14,-57,'e'],[4,-65,'s']],panels:[
+   // (the second puzzle stands outside the hall on its west side, the third outside on its east, in front of the fourth
+   // on the tower. underLegs: the cable from the second to the third goes into the hall's solid podium on one side,
+   // along under the floor and out the other side. ownScatter: see the planting)
+   spots:[[-5.8,-12.5,'e'],[-9,-27,'w'],[14,-31.5,'s'],[14,-37.12,'s','wall'],[-3.6,-46,'s'],[14,-49,'w'],[-14,-57,'e'],[4,-65,'s']],underLegs:{2:[[-6,-27],[-6,-31.65]]},ownScatter:[808,48888],panels:[
     {type:'grp',W:3,H:3,ops:'+',vmin:3,vmax:10,fill:1},
     {type:'grp',W:3,H:3,ops:'+',vmin:6,vmax:14,fill:1,end:[2,2]},
     {type:'grp',W:4,H:4,ops:'+',vmin:5,vmax:15,fill:0.8,minTiles:6},
@@ -594,9 +599,8 @@ const ROOMS=[
     {type:'bond',W:7,H:7,target:100,minRegions:5,maxPer:3,minTiles:12,wind:0.6}]},
   {name:'Place Value Castle',topic:'Ordering numbers',scatter:{trees:10,bushes:30},
    // (legVia: the cable into the fifth crosses the moat and comes through the curtain wall well clear of the gatehouse
-   // towers, so it is seen coming down the inside of the wall to the floor. straightLegs: the one into the last runs
-   // dead straight from the seventh panel's post to the last one's, the shortest way, across the king's stroll by the well)
-   legVia:{4:[[-9.4,-36.4],[-9.4,-47.4]]},straightLegs:[7],   // (on the cables' half-metre grid)
+   // towers, so it is seen coming down the inside of the wall to the floor)
+   legVia:{4:[[-9.4,-36.4],[-9.4,-47.4]]},   // (on the cables' half-metre grid)
    spots:[[-4,-8,'e'],[7,-16,'w'],[-12,-24,'e'],[3.6,-31.8,'w'],[-5,-50,'e'],[10,-52,'w'],[31,-51,'w'],[8.5,-57,'e']],panels:[   // (the seventh stands near the princess on the east side of the courtyard; the last faces the keep, in line with the great
    // sigil and near enough that, as the tower charges, the sigil slides down into view just above it)
     {type:'rank',W:3,H:3,count:3,lo:1,hi:20,minLen:7},
@@ -1169,7 +1173,7 @@ const anims=[];const redrawers=[];
 const RIPPLERS=[];
 // things in the world that make noises (chickens, fountains, windmills...). see the ambient sound section
 const SNDS=[];
-const LIVE_DUCKS=[],CAFES=[],NOPET=[],offIce=(x,z)=>!NOPET.some(q=>((x-q.x)/q.rx)**2+((z-q.z)/q.rz)**2<1);const RS=mulberry32(99);const rnd=(a,b)=>a+RS()*(b-a);const pick=a=>a[Math.floor(RS()*a.length)];
+const LIVE_DUCKS=[],CAFES=[],NOPET=[],offIce=(x,z)=>!NOPET.some(q=>((x-q.x)/q.rx)**2+((z-q.z)/q.rz)**2<1);let RSG=mulberry32(99);const RS=()=>RSG();const rnd=(a,b)=>a+RS()*(b-a);const pick=a=>a[Math.floor(RS()*a.length)];
 
 /* ---------- collision, heights, reserved zones ---------- */
 const colliders=[],platforms=[],reserved=[],waters=[];
@@ -1226,15 +1230,23 @@ IG.d=(()=>{const {nx,nz,x0,z0}=IG,N=nx*nz,land=new Uint8Array(N),dI=new Float32A
     for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*nx+i;let v=d[k];if(i>0)v=Math.min(v,d[k-1]+1);if(j>0){v=Math.min(v,d[k-nx]+1);if(i>0)v=Math.min(v,d[k-nx-1]+S);if(i<nx-1)v=Math.min(v,d[k-nx+1]+S)}d[k]=v}
     for(let j=nz-1;j>=0;j--)for(let i=nx-1;i>=0;i--){const k=j*nx+i;let v=d[k];if(i<nx-1)v=Math.min(v,d[k+1]+1);if(j<nz-1){v=Math.min(v,d[k+nx]+1);if(i<nx-1)v=Math.min(v,d[k+nx+1]+S);if(i>0)v=Math.min(v,d[k+nx-1]+S)}d[k]=v}};
   pass(dO,k=>land[k]===1);pass(dI,k=>land[k]===0);const d=new Float32Array(N);for(let k=0;k<N;k++)d[k]=land[k]?0.5-dI[k]:dO[k]-0.5;IG.land=land;return d})();
-// a water (or river-bed) material that fades out at both ends of a river: into the sea past the coast, and into the
-// spring at the foot of the hill. measured along the mesh's own x (rivers lie along strip x)
+// a water (or river-bed) material that fades out at both ends of a river: into the sea at the coast, and into the
+// spring at the foot of the hill. measured along strip x (rivers lie along it): the mesh's own x plus ox, where the
+// mesh is set down. at the sea end it fades between e0 and e1 metres from the coast (negative: still on land), so a
+// river's sandy banks are gone before the waterline and its water melts into the sea just past it: nothing of it runs
+// on out to sea. (the spring end is measured along the mesh's own x)
 // (a textured base keeps its texture: its own shader changes are applied first, then the fade)
-function fadeAtSea(base,c,isWater){const m=base.clone(),xl=X_IN-3,xr=coastX(1,c),tri=!isWater&&base.userData&&base.userData.u&&base.userData.u.triMap;m.transparent=true;if(!isWater)m.depthWrite=false;m.customProgramCacheKey=()=>(isWater?'water':'bed')+'fade'+(tri?'tri':'');
+function fadeAtSea(base,c,isWater,ox,e0,e1){const m=base.clone(),xl=X_IN-3,xr=Math.min(coastX(1,c-5),coastX(1,c),coastX(1,c+5)),tri=!isWater&&base.userData&&base.userData.u&&base.userData.u.triMap;m.transparent=true;if(!isWater)m.depthWrite=false;m.customProgramCacheKey=()=>(isWater?'water':'bed')+'fade'+(tri?'tri':'');
   if(tri)m.userData=base.userData;
   m.onBeforeCompile=sh=>{if(isWater)matWater.onBeforeCompile(sh);else if(tri)base.onBeforeCompile(sh);
     sh.vertexShader='varying float vSX;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSX=position.x;');
-    sh.uniforms.uXL={value:xl};sh.uniforms.uXR={value:xr};
-    sh.fragmentShader='uniform float uXL,uXR;varying float vSX;\n'+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n  diffuseColor.a*=(1.0-smoothstep(uXL-2.0,uXL+3.0,-vSX))*(1.0-smoothstep(uXR-1.5,uXR+2.0,vSX));')};return m}
+    sh.uniforms.uXL={value:xl};sh.uniforms.uXR={value:xr};sh.uniforms.uOX={value:ox||0};sh.uniforms.uE={value:new THREE.Vector2(e0==null?-1.5:e0,e1==null?1.5:e1)};
+    // (a bed fades at both ends, after its alpha map: a textured base has already rewritten the map's own line. water
+    // sets its own alpha at the very end, from the angle it is seen at, so its fade goes on after that, and only at the
+    // sea: at the spring it runs on in under the pool's water)
+    const SEA='(1.0-smoothstep(uXR+uE.x,uXR+uE.y,vSX+uOX))';
+    sh.fragmentShader='uniform float uXL,uXR,uOX;uniform vec2 uE;varying float vSX;\n'+(isWater?sh.fragmentShader.replace('#include <tonemapping_fragment>','gl_FragColor.a*='+SEA+';\n#include <tonemapping_fragment>')
+      :sh.fragmentShader.replace('#include <alphamap_fragment>','#include <alphamap_fragment>\n  diffuseColor.a*=(1.0-smoothstep(uXL-2.0,uXL+3.0,-vSX))*'+SEA+';'))};return m}
 function shoreDW(x,z){const fx=Math.max(0,Math.min(IG.nx-1.001,x-IG.x0)),fz=Math.max(0,Math.min(IG.nz-1.001,z-IG.z0)),i=fx|0,j=fz|0,u=fx-i,v=fz-j,k=j*IG.nx+i,d=IG.d;
   if(x<IG.x0||x>IG.x0+IG.nx-1||z<IG.z0||z>IG.z0+IG.nz-1)return 99;return (d[k]*(1-u)+d[k+1]*u)*(1-v)+(d[k+IG.nx]*(1-u)+d[k+IG.nx+1]*u)*v}
 const _sw={};function shoreD(x,z){S2W(x,z,null,_sw);return shoreDW(_sw.x,_sw.z)}
@@ -1318,12 +1330,14 @@ const INST={trunk:[],crown:[],farCrown:[],pine:[],bush:[],rock:[],flower:[],stem
 const LEAFC=[0x3f8f45,0x55a84b,0x4a9a3e,0x6dbb5a,0x3a7f3f],PINEC=[0x2f6a44,0x2b6440,0x3a7049],BLOSC=[0xf6b3c9,0xf2a0bb,0xfcd0de];
 const FLOWC=[0xff6b57,0xffd23f,0xffffff,0xb48cff,0xff9ecf,0x7ab8ff],GRASSC=[0x4f9a3a,0x5ca643,0x468c35,0x67ad48,0x5a9e3e];
 function addTree(x,z,o){o=o||{};if(o.collide!==false)[x,z]=offPath(x,z,0.9,1.2);const base=o.y!=null?o.y:groundAt(x,z),s=o.s||(0.9+RS()*0.7),type=o.type||(RS()<0.55?'round':'pine'),far=o.collide===false&&!o.near;
-  const T={x,z,s,parts:[]},put=(list,o)=>{list.push(o);T.parts.push([list,o])};TREES.push(T);
+  // (every part of a tree is moved into the world with the piece its trunk stands in: a crown or an apple that reaches
+  // over the line into the next piece would otherwise be set down with that piece's turn, far away from its tree)
+  const tpc=pieceOfS(z).id,T={x,z,s,parts:[]},put=(list,o)=>{o.tpc=tpc;list.push(o);T.parts.push([list,o])};TREES.push(T);
   put(INST.trunk,{x,y:base+(type==='pine'?0.75:1.0)*s,z,s,sy:s*(type==='pine'?1:1.4),ry:RS()*6});
   if(type==='pine'){put(INST.pine,{x,y:base+2.55*s,z,s:s,c:pick(PINEC),ry:RS()*6});T.top=base+5*s;T.r=1.5*s;T.low=base+1.2*s}
   else{const c=o.c||pick(type==='blossom'?BLOSC:LEAFC),cs=s*(o.big||1),L=far?INST.farCrown:INST.crown;T.top=base+3.6*s+cs;T.r=1.55*cs;T.low=base+2.8*s-cs*1.1;
     put(L,{x,y:base+3.1*s,z,s:cs*1.3,c,ry:RS()*6});put(L,{x:x+0.6*s,y:base+2.8*s,z:z+0.35*s,s:cs*0.9,c,ry:RS()*6});put(L,{x:x-0.5*s,y:base+3.6*s,z:z-0.3*s,s:cs*0.85,c,ry:RS()*6});
-    if(o.apples)for(let k=0;k<9;k++){const a=RS()*6.28,b=RS()*1.2-0.3;INST.apple.push({x:x+Math.cos(a)*Math.cos(b)*1.25*cs,y:base+3.1*s+Math.sin(b)*1.25*cs,z:z+Math.sin(a)*Math.cos(b)*1.25*cs,s:1})}}
+    if(o.apples)for(let k=0;k<9;k++){const a=RS()*6.28,b=RS()*1.2-0.3;put(INST.apple,{x:x+Math.cos(a)*Math.cos(b)*1.25*cs,y:base+3.1*s+Math.sin(b)*1.25*cs,z:z+Math.sin(a)*Math.cos(b)*1.25*cs,s:1})}}
   if(!far)put(INST.blob,{x,y:base+0.036,z,s:1.35*s,ry:RS()*6});
   if(o.collide!==false){colCirc(x,z,0.32*s);T.col=colliders[colliders.length-1]}
   if(o.collide!==false)reserve(x,z,1.3*s);
@@ -2377,59 +2391,253 @@ function paintMayor(){if(!MAYORPIC.mat)return;try{
   const cam=new THREE.PerspectiveCamera(27,W/H,0.1,20);cam.position.set(0.4,0.9,2.3);cam.lookAt(0,0.72,0);
   const prev=renderer.getRenderTarget();renderer.setRenderTarget(rt);renderer.render(sc,cam);renderer.setRenderTarget(prev);
   MAYORPIC.mat.map=rt.texture;MAYORPIC.mat.needsUpdate=true}catch(e){console.warn('Prime Meridian: the mayor portrait could not be painted',e)}}
-function buildArea3(z0){
-  paths([[[0,z0-1],[0,z0-20.5]],[[0,z0-19],[11,z0-19]],[[11,z0-19],[11,z0-41]],[[11,z0-41],[0,z0-41]],[[0,z0-41],[0,z0-43.5]]],3);   // (every place's walkway is 3 m wide, so the paths are even all round the ring)
-  stall(-8,z0-9,'e',0xff6b57,'apple');stall(-8,z0-16,'e',0x3d7cc9,'orange');stall(8,z0-9,'w',0x2f9d6a,'banana');stall(8,z0-16,'w',0x8a5ad6,'grape');
-  // hall
-  platforms.push({t:'box',minX:-8,maxX:8,minZ:z0-33,maxZ:z0-21,h:0.3});
-  blk(16,0.3,12,0,0.15,z0-27,0xe8dcc4);blk(6,0.15,0.8,0,0.075,z0-20.6,0xe8dcc4);
-  const cols=[];[-8,-4,4,8].forEach(x=>cols.push([x,-21]));[-25,-29].forEach(z=>{cols.push([-8,z]);cols.push([8,z])});
-  cols.forEach(([x,z])=>{mesh(new THREE.CylinderGeometry(0.32,0.38,4,20),0xf5efe2,x,2.3,z0+z);colCirc(x,z0+z,0.4)});
-  blk(16,4,0.5,0,2.3,z0-32.8,0xf0e6d2);colBox(-8,8,z0-33.1,z0-32.5);
-  OWLB.push({inside:(x,z)=>Math.abs(x)<7.8&&z<z0-21.2&&z>z0-32.5,portals:[{a:[0,2.8,z0-23.5],b:[0,2.8,z0-20],c:[0,3.4,z0-16.5]},...[-1,1].map(s=>({a:[s*5.5,2.8,z0-27],b:[s*9,2.8,z0-27],c:[s*12.5,3.4,z0-27]}))]});
-  blk(16.8,0.5,12.8,0,4.55,z0-27,0xf5efe2);
-  {const sh=new THREE.Shape();sh.moveTo(-8.9,0);sh.lineTo(8.9,0);sh.lineTo(0,2.6);sh.closePath();const geo=new THREE.ExtrudeGeometry(sh,{depth:13.2,bevelEnabled:false});geo.translate(0,0,-6.6);mesh(geo,0xb5523b,0,4.8,z0-27)}
-  {const t=signTex(['Match Maker Hall'],640,116);const m=new THREE.Mesh(new THREE.PlaneGeometry(4.6,0.84),new THREE.MeshBasicMaterial({map:t,toneMapped:false}));m.position.set(0,4.55,z0-20.58);scene.add(m)}
-  reserve(0,z0-27,10.5);
-  // the mayor's office: a red carpet with gold edging up to a big carved desk (green leather top, papers, an inkwell and quill,
-  // a brass nameplate), a tall red velvet chair, the island flags either side, the mayor's portrait in a gold frame,
-  // bookcases full of books, a globe on a stand, a chandelier, and two armchairs with a tea table for visitors
-  {const Y=0.3,zb=z0-32.55,WD=0x6b4226,GD=0xd4a017;
-   flat(new THREE.PlaneGeometry(1.7,10.2),0xa81c28,0,Y+0.012,z0-26.0);[-0.85,0.85].forEach(x=>flat(new THREE.PlaneGeometry(0.07,10.2),GD,x,Y+0.014,z0-26.0));
-   const dz=z0-31.2;blk(2.2,0.74,0.85,0,Y+0.37,dz,WD);blk(2.32,0.06,0.97,0,Y+0.77,dz,0x5a3a20);blk(1.7,0.01,0.62,0,Y+0.805,dz,0x2f5a3a);[-0.75,0.75].forEach(x=>{blk(0.5,0.5,0.02,x,Y+0.4,dz+0.43,0x5a3418);blk(0.12,0.03,0.03,x,Y+0.55,dz+0.45,GD)});
-   [[-0.45,0.05,0.4],[-0.25,-0.05,-0.3],[0.35,0.02,0.15]].forEach(([x,o,r])=>{const pp=blk(0.3,0.008,0.4,x,Y+0.812+o*0.05,dz+o,0xf8f4ea);pp.rotation.y=r});
-   mesh(new _G.Cyl(0.05,0.06,0.07,14),0x1d2430,0.6,Y+0.845,dz-0.1);{const q=mesh(new _G.Cone(0.025,0.3,6),0xfaf6ee,0.62,Y+0.98,dz-0.1);q.rotation.z=-0.35}
-   {const np=new THREE.Mesh(new THREE.PlaneGeometry(0.62,0.14),new THREE.MeshBasicMaterial({map:signTex(['Mayor'],256,64),toneMapped:false}));np.position.set(0,Y+0.62,dz+0.436);scene.add(np);blk(0.66,0.17,0.01,0,Y+0.62,dz+0.43,GD)}
-   colBox(-1.2,1.2,dz-0.5,dz+0.5);
-   {const cz=z0-32.1;blk(0.7,0.08,0.62,0,Y+0.5,cz,0x5a3a20);blk(0.62,0.1,0.56,0,Y+0.58,cz,0xb0202a);blk(0.7,1.25,0.1,0,Y+1.1,cz-0.28,0x5a3a20);blk(0.58,1.05,0.04,0,Y+1.12,cz-0.22,0xb0202a);mesh(new _G.Sph(0.06,12,10),GD,0,Y+1.8,cz-0.28);
-    [[-0.3,-0.26],[0.3,-0.26],[-0.3,0.26],[0.3,0.26]].forEach(([a,b])=>blk(0.06,0.48,0.06,a,Y+0.24,cz+b,0x5a3a20));[-1,1].forEach(sd=>blk(0.07,0.26,0.6,sd*0.36,Y+0.72,cz,0x5a3a20));colCirc(0,cz,0.45)}
-   [-1.9,1.9].forEach((x,i)=>{mesh(new _G.Cyl(0.03,0.03,2.4,10),0x5a3a20,x,Y+1.2,zb+0.35);mesh(new _G.Sph(0.06,12,10),GD,x,Y+2.43,zb+0.35);
-     const fg=withW(new THREE.PlaneGeometry(0.75,0.5,8,4),px=>Math.max(0,(px+0.375)/0.75));fg.translate(0.375,0,0);mesh(fg,clothPatch(dbl(i?0x3d7cc9:0xd8352a),0.05),x+0.03,Y+2.05,zb+0.35).rotation.y=i?Math.PI-0.5:0.5;colCirc(x,zb+0.35,0.12)});
-   {const pt=canvasTex(256,320,c=>{const g=c.createLinearGradient(0,0,0,320);g.addColorStop(0,'#3a5a7a');g.addColorStop(1,'#1d2d3d');c.fillStyle=g;c.fillRect(0,0,256,320);c.fillStyle='#23304a';c.beginPath();c.ellipse(128,300,110,90,0,Math.PI,0);c.fill();
+/* ---------- Match Maker Hall ----------
+   a marble hall on a stone podium: sixteen fluted columns on moulded bases standing in from the edge of the floor, an
+   entablature with a dentil cornice under a pedimented roof, and the mayor's office inside. while the bell tower charges
+   the hall rises with it: the podium lifts the floor to the height of the tower's second storey (the stair in front
+   growing a step at a time, so it gets longer, never steeper), mirror walls rise out of the floor between the columns
+   (all round but the doorway), the columns grow until the hall is twice as tall, and the chandelier and the globe grow
+   grander. the podium and the stair are solid stone down to the ground at every height, and everything on the floor
+   rides up with it */
+const HALL={g:null,set:null,pose:null,won:false,st:null};
+function buildHall3(z0){
+  const F0=0.3,LIFT=4.3,H0=4,H1=8,NS=28,RR=(F0+LIFT)/NS,TD=0.3,ZC=z0-27,ZF=z0-21,ZB=z0-33,PID=BCTX,EY=F0+H0,HW=H1+0.02,Y=F0,
+    STN=0xe8dcc4,TRIM=0xf5efe2,WD=0x6b4226,GD=0xd4a017,sm=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
+  const gold=new THREE.MeshStandardMaterial({color:lin(0xf0c050),metalness:0.6,roughness:0.32,envMap:skyCube,envMapIntensity:0.7,emissive:lin(0x5a3c08),emissiveIntensity:0.6}),
+    marble=new THREE.MeshStandardMaterial({color:lin(0xf6f1e7),roughness:0.4,envMap:skyCube,envMapIntensity:0.3});
+  const hg=new THREE.Group();scene.add(hg);HALL.g=hg;   // (everything that rises with the floor)
+  const hs=new THREE.Group();hg.add(hs);                 // (its fixed parts, merged once built)
+  const rg=new THREE.Group(),rs=new THREE.Group();hg.add(rg);rg.add(rs);   // (the roof, carried up by the growing columns)
+  const wg=new THREE.Group();hg.add(wg);                 // (the mirror walls)
+  const B=(w,h,d,x,y,z,c,p)=>blk(w,h,d,x,y,z,c==null?TRIM:c,p||hs),G=(geo,c,x,y,z,p)=>mesh(geo,c,x,y,z,p||hs),
+    at=(g,x,y,z)=>{g.translate(x,y,z);return g},flatG=(w,d)=>{const g=new THREE.PlaneGeometry(w,d);g.rotateX(-Math.PI/2);return g};
+  // the podium: solid stone from the floor down to the ground at full height (most of it below ground while the hall is
+  // down), with a lip round its top, a band halfway down and a plinth at its foot
+  B(16,F0+LIFT,12,0,F0-(F0+LIFT)/2,ZC,STN);
+  B(16.24,0.16,12.12,0,F0-0.084,ZC-0.06);[-1,1].forEach(s=>B(6.62,0.16,0.12,s*4.81,F0-0.084,ZF+0.06));
+  B(16.12,0.14,12.12,0,F0-(F0+LIFT)/2,ZC);B(16.3,0.5,12.3,0,F0-(F0+LIFT)+0.25,ZC,0xcfc3a8);
+  // the stair, as wide as the path: 28 steps of 16 cm on 30 cm treads, solid down to the ground. it rises with the floor,
+  // so the higher the floor goes, the more of it stands above the ground
+  {const sh=new THREE.Shape();sh.moveTo(0,-LIFT);sh.lineTo(0,F0-RR);
+   for(let k=1;k<NS;k++){sh.lineTo(k*TD,F0-k*RR);if(k<NS-1)sh.lineTo(k*TD,F0-(k+1)*RR)}
+   sh.lineTo((NS-1)*TD,-LIFT);sh.closePath();
+   const g=new THREE.ExtrudeGeometry(sh,{depth:3,bevelEnabled:false,curveSegments:1});g.rotateY(-Math.PI/2);g.translate(1.5,0,ZF);G(g,STN,0,0,0);
+   // (a red runner up it, with a brass rod at the foot of every riser)
+   const cg=[],bg=[],cw=1.7;
+   for(let k=1;k<=NS;k++){const u=(k-1)*TD,yt=F0-(k-1)*RR,yb=F0-k*RR;cg.push(at(new THREE.BoxGeometry(cw,RR,0.012),0,(yt+yb)/2,ZF+u+0.006));
+     if(k<NS){cg.push(at(new THREE.BoxGeometry(cw,0.012,TD),0,yb+0.006,ZF+u+TD/2));const r=new _G.Cyl(0.014,0.014,cw+0.14,8);r.rotateZ(Math.PI/2);bg.push(at(r,0,yb+0.026,ZF+u+0.03))}}
+   G(mergeGeos(cg),0xa81c28,0,0,0).castShadow=false;G(mergeGeos(bg),gold,0,0,0).castShadow=false}
+  // the floor inside the columns: polished marble in squares, and a red carpet with gold edges from the door to the desk
+  {const ft=canvasTex(512,512,c=>{const r=mulberry32(31),S=64;for(let j=0;j<8;j++)for(let i=0;i<8;i++){c.fillStyle=(i+j)&1?'#3b4a48':'#efe7d8';c.fillRect(i*S,j*S,S,S)}
+     c.lineWidth=1.3;for(let v=0;v<26;v++){let x=r()*512,y=r()*512,a=r()*6.28;c.globalAlpha=0.1+r()*0.12;c.strokeStyle=r()<0.5?'#8c8478':'#ffffff';c.beginPath();c.moveTo(x,y);
+       for(let s=0;s<16;s++){a+=(r()-0.5)*0.9;x+=Math.cos(a)*13;y+=Math.sin(a)*13;c.lineTo(x,y)}c.stroke()}
+     c.globalAlpha=1;c.strokeStyle='rgba(30,30,30,0.28)';c.lineWidth=1;c.beginPath();for(let i=0;i<=8;i++){c.moveTo(i*S,0);c.lineTo(i*S,512);c.moveTo(0,i*S);c.lineTo(512,i*S)}c.stroke()},[14.9/4.8,10.9/4.8]);
+   G(flatG(14.9,10.9),new THREE.MeshStandardMaterial({map:ft,roughness:0.3,envMap:skyCube,envMapIntensity:0.12}),0,F0+0.004,ZC).castShadow=false}
+  G(flatG(1.7,9.1),0xa81c28,0,F0+0.012,ZF-4.55).castShadow=false;[-0.85,0.85].forEach(x=>G(flatG(0.07,9.1),GD,x,F0+0.014,ZF-4.55).castShadow=false);
+  // sixteen fluted columns, each on a square plinth and a moulded base. their shafts (one mesh) stretch as the hall
+  // grows, and the capitals and the roof go up with them
+  const CX=[-7.45,-4.725,-2,2,4.725,7.45],FZ=z0-21.55,BZ=z0-32.45,SZ=[FZ,z0-25.183,z0-28.817,BZ],COLS=[];
+  CX.forEach(x=>[FZ,BZ].forEach(z=>COLS.push([x,z])));[-7.45,7.45].forEach(x=>[SZ[1],SZ[2]].forEach(z=>COLS.push([x,z])));
+  const baseG=lathe([[0,0],[0.43,0],[0.45,0.035],[0.45,0.075],[0.42,0.105],[0.37,0.125],[0.352,0.16],[0.368,0.19],[0.385,0.215],[0.378,0.245],[0.35,0.265],[0.335,0.3],[0,0.3]],40),
+    capG=lathe([[0,0],[0.3,0],[0.3,0.04],[0.33,0.05],[0.33,0.08],[0.3,0.09],[0.3,0.14],[0.34,0.17],[0.4,0.24],[0.44,0.31],[0.45,0.36],[0.45,0.38],[0,0.38]],40);
+  const S0=H0-0.92,shG=new _G.Cyl(0.29,0.33,S0,100,1,true);
+  {const p=shG.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),k=1-0.05*Math.pow(0.5+0.5*Math.cos(20*Math.atan2(z,x)),2);p.setX(i,x*k);p.setZ(i,z*k)}shG.computeVertexNormals();shG.translate(0,S0/2,0)}
+  const shs=[];COLS.forEach(([x,z])=>{B(0.92,0.12,0.92,x,F0+0.06,z);G(baseG,marble,x,F0+0.12,z);shs.push(shG.clone().translate(x,0,z));G(capG,marble,x,EY-0.5,z,rs);B(0.94,0.12,0.94,x,EY-0.06,z,TRIM,rs);colCirc(x,z,0.5)});
+  const shaft=G(mergeGeos(shs),marble,0,F0+0.42,0,hg);
+  // the entablature: an architrave, a frieze, dentils under a deep cornice, the roof with a pediment at each end and a
+  // gold medallion in each, the hall's name over the door, and a rose on the ceiling where the chandelier hangs
+  B(15.9,0.28,11.9,0,EY+0.14,ZC,TRIM,rs);B(15.8,0.62,11.8,0,EY+0.59,ZC,0xf0e6d2,rs);
+  {const dg=[];for(let i=0;i<=52;i++)[ZC-5.97,ZC+5.97].forEach(z=>dg.push(at(new THREE.BoxGeometry(0.12,0.1,0.14),-7.8+i*0.3,EY+0.85,z)));
+   for(let i=0;i<=38;i++)[-7.97,7.97].forEach(x=>dg.push(at(new THREE.BoxGeometry(0.14,0.1,0.12),x,EY+0.85,ZC-5.7+i*0.3)));G(mergeGeos(dg),TRIM,0,0,0,rs)}
+  B(16.7,0.22,12.7,0,EY+1.01,ZC,TRIM,rs);
+  {const s=new THREE.Shape();s.moveTo(-8.55,0);s.lineTo(8.55,0);s.lineTo(0,2.5);s.closePath();const g=new THREE.ExtrudeGeometry(s,{depth:12.9,bevelEnabled:false});g.translate(0,0,-6.45);G(g,0xb5523b,0,EY+1.12,ZC,rs)}
+  {const s=new THREE.Shape();s.moveTo(-7.9,0);s.lineTo(7.9,0);s.lineTo(0,2.31);s.closePath();
+   [1,-1].forEach(d=>{const g=new THREE.ShapeGeometry(s);if(d<0)g.rotateY(Math.PI);G(g,TRIM,0,EY+1.2,ZC+d*6.46,rs);const m=new _G.Cir(0.42,40);if(d<0)m.rotateY(Math.PI);G(m,gold,0,EY+1.95,ZC+d*6.47,rs)})}
+  {const m=new THREE.Mesh(new THREE.PlaneGeometry(4.3,0.78),new THREE.MeshBasicMaterial({map:signTex(['Match Maker Hall'],640,116),toneMapped:false}));m.position.set(0,EY+0.4,ZF+0.06);rs.add(m)}
+  // (the ceiling: a band over the columns and seven by five deep coffers, each stepped in three and with a gilt rosette.
+  // it glows a little of its own, as if lit by the chandelier, so that the grass's light from below doesn't turn it green)
+  {const ct=canvasTex(1024,768,c=>{c.fillStyle='#f4eddc';c.fillRect(0,0,1024,768);c.strokeStyle='#c99a2e';c.lineWidth=3;c.strokeRect(62,62,900,644);
+     const nx=7,ny=5,cw=900/nx,chh=644/ny,stp=['#e9dfc8','#ddcfb1','#d2c19c'];
+     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x0=62+i*cw,y0=62+j*chh;
+       stp.forEach((col,k)=>{const m=9+k*11;c.fillStyle=col;c.fillRect(x0+m,y0+m,cw-2*m,chh-2*m)});
+       const m=42,g=c.createRadialGradient(x0+cw/2,y0+chh/2,4,x0+cw/2,y0+chh/2,cw/2-m);g.addColorStop(0,'#d9c9a3');g.addColorStop(1,'#c4b088');c.fillStyle=g;c.fillRect(x0+m,y0+m,cw-2*m,chh-2*m);
+       c.strokeStyle='rgba(255,250,235,0.7)';c.lineWidth=1.5;[9,20,31].forEach(q=>c.strokeRect(x0+q+0.5,y0+q+0.5,cw-2*q-1,chh-2*q-1));
+       const cx=x0+cw/2,cy=y0+chh/2;c.fillStyle='#c99a2e';for(let k=0;k<8;k++){const a=k*Math.PI/4;c.beginPath();c.ellipse(cx+Math.cos(a)*7,cy+Math.sin(a)*7,7,3.2,a,0,6.283);c.fill()}
+       c.fillStyle='#f1d27a';c.beginPath();c.arc(cx,cy,4.5,0,6.283);c.fill()}});
+   const g=new THREE.PlaneGeometry(15.9,11.9);g.rotateX(Math.PI/2);G(g,new THREE.MeshStandardMaterial({map:ct,roughness:0.75,emissive:0xffffff,emissiveMap:ct,emissiveIntensity:0.16}),0,EY-0.008,ZC,rs).castShadow=false}
+  {const g=new _G.Cir(0.55,40);g.rotateX(Math.PI/2);G(g,TRIM,0,EY-0.014,ZC,rs).castShadow=false;const r=new _G.Ring(0.4,0.48,40);r.rotateX(Math.PI/2);G(r,gold,0,EY-0.017,ZC,rs).castShadow=false}
+  // the mirror walls: each a gilt frame of three tall panes. inside, they show the hall itself (a picture of it taken
+  // from the middle of the floor, fitted to the room's walls so that it lines up as you walk about); outside, the sky
+  const skyM=new THREE.MeshStandardMaterial({color:lin(0xdfe6ea),metalness:1,roughness:0.05,envMap:skyCube,envMapIntensity:1});
+  const HU={uHinv:{value:new THREE.Matrix4()},uBmin:{value:new THREE.Vector3(-7.418,F0,BZ+0.032)},uBmax:{value:new THREE.Vector3(7.418,EY,FZ-0.032)},uCp:{value:new THREE.Vector3(0,F0+1.7,ZC)}};
+  // (two pictures, taken in turn: while one is being taken the mirrors show the other, so each new picture holds the
+  // mirrors' reflections from the one before, and after a few the hall repeats itself away into the glass)
+  const rtOpt=post=>post?{encoding:THREE.LinearEncoding,type:THREE.HalfFloatType,format:THREE.RGBAFormat}:{encoding:THREE.sRGBEncoding,format:THREE.RGBAFormat};
+  let rts=[0,1].map(()=>new THREE.WebGLCubeRenderTarget(256,rtOpt(false)));
+  const boxM=new THREE.MeshStandardMaterial({color:lin(0xe4ebef),metalness:1,roughness:0.04,envMap:rts[0].texture,envMapIntensity:1.25});
+  boxM.customProgramCacheKey=()=>'hallMirror';
+  boxM.onBeforeCompile=sh=>{Object.assign(sh.uniforms,HU);
+    sh.vertexShader='varying vec3 vBPW;\n'+sh.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvBPW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    // (the reflected ray, in the hall's own frame, is followed from the point on the mirror to the room's wall, and the
+    // picture is looked up in the direction of that spot as seen from where it was taken)
+    sh.fragmentShader='uniform mat4 uHinv;\nuniform vec3 uBmin,uBmax,uCp;\nvarying vec3 vBPW;\n'+sh.fragmentShader.replace('#include <envmap_physical_pars_fragment>',THREE.ShaderChunk.envmap_physical_pars_fragment.replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );',
+      'reflectVec = inverseTransformDirection( reflectVec, viewMatrix );\n{vec3 bp=(uHinv*vec4(vBPW,1.0)).xyz,br=normalize((uHinv*vec4(reflectVec,0.0)).xyz);br=mix(br,vec3(1e-5),vec3(equal(br,vec3(0.0))));\nvec3 tf=max((uBmax-bp)/br,(uBmin-bp)/br);reflectVec=bp+br*min(min(tf.x,tf.y),tf.z)-uCp;}'))};
+  const boxM2=boxM.clone();boxM2.envMap=rts[1].texture;boxM2.customProgramCacheKey=boxM.customProgramCacheKey;boxM2.onBeforeCompile=boxM.onBeforeCompile;const boxMs=[boxM,boxM2];
+  const standIn=new THREE.MeshBasicMaterial({color:lin(0x8f8778)});   // (what the walls look like in the first picture of all: the hall's own colour, far off)
+  const WF=[],WO=[],WI=[],WC=[];
+  const wall=(ax,az,bx,bz,ix,iz)=>{const w=Math.hypot(bx-ax,bz-az)-0.58,M4=new THREE.Matrix4().makeRotationY(Math.atan2(ix,iz)).setPosition((ax+bx)/2,0,(az+bz)/2),put=(L,g)=>{g.applyMatrix4(M4);L.push(g)},
+      bx2=(w2,h,y,x)=>at(new THREE.BoxGeometry(w2,h,0.12),x||0,y,0);
+    [-1,1].forEach(s=>put(WF,bx2(0.09,HW,F0+HW/2,s*(w/2-0.045))));put(WF,bx2(w,0.12,F0+0.06));put(WF,bx2(w,0.1,F0+HW-0.05));
+    [1,2].forEach(q=>put(WF,bx2(w-0.18,0.08,F0+0.12+(HW-0.22)*q/3)));
+    const pw=w-0.18,ph2=HW-0.22,py=F0+0.12+ph2/2;{const g=new THREE.PlaneGeometry(pw,ph2);g.translate(0,py,0.032);put(WI,g)}{const g=new THREE.PlaneGeometry(pw,ph2);g.rotateY(Math.PI);g.translate(0,py,-0.032);put(WO,g)}
+    const c=ax===bx?colBox(ax-0.06,ax+0.06,Math.min(az,bz)+0.29,Math.max(az,bz)-0.29):colBox(Math.min(ax,bx)+0.29,Math.max(ax,bx)-0.29,az-0.06,az+0.06);c.on=false;WC.push(c)};
+  for(let i=0;i<5;i++){if(i!==2)wall(CX[i],FZ,CX[i+1],FZ,0,-1);wall(CX[i],BZ,CX[i+1],BZ,0,1)}
+  for(let i=0;i<3;i++){wall(-7.45,SZ[i],-7.45,SZ[i+1],1,0);wall(7.45,SZ[i],7.45,SZ[i+1],-1,0)}
+  G(mergeGeos(WF),gold,0,0,0,wg);G(mergeGeos(WO),skyM,0,0,0,wg);const wallI=G(mergeGeos(WI),skyM,0,0,0,wg);   // (the sky until the first picture is taken)
+  const cube=new THREE.CubeCamera(0.1,40,rts[0]);cube.position.copy(HU.uCp.value);hg.add(cube);
+  // the chandelier: one tier of eight candles at first. as the hall grows it rises, grows to more than twice the size,
+  // and gains a tier of six above, a tier of twelve below, and strings and drops of crystal
+  const crysM=new THREE.MeshStandardMaterial({color:0xffffff,metalness:0.1,roughness:0.05,envMap:skyCube,envMapIntensity:2.2,emissive:lin(0x3a4250),flatShading:true});
+  const cgp=new THREE.Group();cgp.position.set(0,F0+3.2,ZC);hg.add(cgp);
+  const cA=new THREE.Group(),cB=new THREE.Group(),cC=new THREE.Group(),cX=new THREE.Group();cgp.add(cA,cB,cC,cX);
+  const tier=(grp,n,r,y,cr,ch)=>{const ring=new _G.Tor(r,r*0.045+0.004,8,Math.max(32,n*6));ring.rotateX(Math.PI/2);G(ring,gold,0,y,0,grp);
+    for(let k=0;k<n;k++){const a=k/n*Math.PI*2,x=Math.cos(a)*r,z=Math.sin(a)*r;G(new _G.Cyl(cr*2.2,cr*1.6,0.02,16),gold,x,y+0.012,z,grp);G(new _G.Cyl(cr,cr,ch,10),0xfaf6ee,x,y+0.022+ch/2,z,grp);G(new _G.Sph(cr*1.55,10,8),matGlow,x,y+0.03+ch+cr,z,grp)}};
+  tier(cA,8,0.5,0,0.022,0.12);{const r=new _G.Tor(0.28,0.018,8,40);r.rotateX(Math.PI/2);G(r,gold,0,0.18,0,cA)}
+  for(let k=0;k<8;k++){const a=k/8*Math.PI*2;rod([0,0.4,0],[Math.cos(a)*0.5,0,Math.sin(a)*0.5],0.01,gold,cA)}
+  G(lathe([[0,-0.45],[0.03,-0.43],[0.06,-0.36],[0.05,-0.3],[0.08,-0.22],[0.1,-0.12],[0.07,-0.05],[0.05,0],[0.06,0.05],[0.04,0.1],[0.035,0.3],[0.05,0.38],[0.04,0.42],[0.03,0.5],[0.09,0.54],[0.1,0.58],[0.05,0.6],[0,0.6]],24),gold,0,0,0,cA);
+  tier(cB,6,0.3,0.42,0.018,0.09);for(let k=0;k<6;k++){const a=(k+0.5)/6*Math.PI*2;rod([0,0.36,0],[Math.cos(a)*0.3,0.42,Math.sin(a)*0.3],0.008,gold,cB)}
+  tier(cC,12,0.78,-0.2,0.022,0.12);for(let k=0;k<12;k++){const a=k/12*Math.PI*2,c=Math.cos(a),s=Math.sin(a);rod([0,-0.3,0],[c*0.42,-0.36,s*0.42],0.011,gold,cC);rod([c*0.42,-0.36,s*0.42],[c*0.78,-0.2,s*0.78],0.011,gold,cC)}
+  {const og=new THREE.OctahedronGeometry(0.026,0),dg=new THREE.OctahedronGeometry(0.05,0);dg.scale(1,2.2,1);
+   const swag=(n,r,y,sag,beads)=>{for(let k=0;k<n;k++){const a0=k/n*Math.PI*2,a1=(k+1)/n*Math.PI*2,x0=Math.cos(a0)*r,z0b=Math.sin(a0)*r,x1=Math.cos(a1)*r,z1=Math.sin(a1)*r;
+     for(let b=1;b<=beads;b++){const u=b/(beads+1);G(og,crysM,x0+(x1-x0)*u,y-sag*4*u*(1-u),z0b+(z1-z0b)*u,cX)}}};
+   swag(12,0.78,-0.21,0.13,7);swag(8,0.5,-0.01,0.1,5);
+   for(let k=0;k<12;k++){const a=k/12*Math.PI*2;G(dg,crysM,Math.cos(a)*0.78,-0.32,Math.sin(a)*0.78,cX)}
+   G(new THREE.IcosahedronGeometry(0.075,1),crysM,0,-0.53,0,cX);G(dg,crysM,0,-0.66,0,cX)}
+  [cA,cB,cC,cX].forEach(g=>{mergeDeep(g);g.traverse(o=>{if(o.isMesh)o.castShadow=false})});
+  const chG=new _G.Cyl(0.014,0.014,1,8,1,true);chG.translate(0,0.5,0);const chain=G(chG,gold,0,0,ZC,hg);chain.castShadow=false;
+  // the globe: a small one on a turned stand at first. as the hall grows, the stand sinks away and a grand one grows up
+  // in its place (four carved legs, a stretcher, a brass horizon ring), and the globe spins up, grows to more than twice
+  // the size and comes round painted in detail, the prime meridian in gold
+  const GX=-3.4,GZ=z0-30.3,gg=new THREE.Group();gg.position.set(GX,F0,GZ);hg.add(gg);
+  const os=new THREE.Group(),ns=new THREE.Group(),gp=new THREE.Group();gg.add(os,ns,gp);G(lathe([[0.28,0],[0.3,0.04],[0.05,0.1],[0.04,0.65],[0,0.65]],24),WD,0,0,0,os);
+  for(let k=0;k<4;k++){const a=k*Math.PI/2+Math.PI/4,c=Math.cos(a),s=Math.sin(a),P=(r,y)=>new THREE.Vector3(c*r,y,s*r);
+    G(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.52,0),P(0.6,0.3),P(0.5,0.75),P(0.62,1.15),P(0.69,1.29)]),24,0.03,8,false),WD,0,0,0,ns);G(new _G.Sph(0.05,12,10),gold,c*0.52,0.03,s*0.52,ns)}
+  {const st=new _G.Tor(0.6,0.02,8,48);st.rotateX(Math.PI/2);G(st,WD,0,0.3,0,ns);[0,1].forEach(q=>{const b=new _G.Cyl(0.016,0.016,1.2,8);b.rotateZ(Math.PI/2);b.rotateY(Math.PI/4+q*Math.PI/2);G(b,WD,0,0.3,0,ns)});
+   G(lathe([[0,0],[0.06,0],[0.05,0.08],[0.03,0.2],[0.045,0.32],[0.025,0.42],[0,0.42]],16),gold,0,0.3,0,ns);
+   G(lathe([[0.62,-0.018],[0.76,-0.018],[0.76,0.018],[0.62,0.018],[0.62,-0.018]],64),gold,0,1.3,0,ns);
+   const cp=new _G.Cir(0.16,32);cp.rotateX(-Math.PI/2);G(cp,0xf4ead2,0,0.312,0,ns)}
+  mergeDeep(ns);
+  const OT=canvasTex(256,128,c=>{c.fillStyle='#3d7cc9';c.fillRect(0,0,256,128);c.fillStyle='#7cc35a';[[40,40,30,20],[120,60,40,25],[190,35,25,18],[80,95,22,14],[210,90,30,16]].forEach(([x,y,a,b])=>{c.beginPath();c.ellipse(x,y,a,b,0.4,0,7);c.fill()})});
+  const GT=(()=>{const N=fbm(256,909,6,3),tmp=document.createElement('canvas');tmp.width=256;tmp.height=128;const tc=tmp.getContext('2d'),im=tc.createImageData(256,128),d=im.data;
+    for(let j=0;j<128;j++){const lat=Math.abs(0.5-(j+0.5)/128)*180;for(let i=0;i<256;i++){const v=N[j*512+i];let r,g,b;
+      if(lat>74-v*12){r=238;g=245;b=250}else if(v<0.53){const t=Math.min(1,(0.53-v)/0.13);r=61-34*t;g=124-50*t;b=201-60*t}
+      else{const t=Math.min(1,(v-0.53)/0.15),dry=Math.max(0,1-Math.abs(lat-25)/18);r=104+70*t+60*dry;g=160-10*t+20*dry;b=72+30*t}
+      const o=(j*256+i)*4;d[o]=r;d[o+1]=g;d[o+2]=b;d[o+3]=255}}tc.putImageData(im,0,0);
+    return canvasTex(1024,512,c=>{c.imageSmoothingEnabled=true;c.drawImage(tmp,0,0,1024,512);c.lineWidth=1.5;c.strokeStyle='rgba(255,255,255,0.25)';
+      c.beginPath();for(let k=1;k<12;k++){c.moveTo(0,k*512/12);c.lineTo(1024,k*512/12)}for(let k=0;k<24;k++){c.moveTo(k*1024/24,0);c.lineTo(k*1024/24,512)}c.stroke();
+      c.setLineDash([10,8]);c.beginPath();[256-23.44/180*512,256+23.44/180*512].forEach(y=>{c.moveTo(0,y);c.lineTo(1024,y)});c.stroke();c.setLineDash([]);
+      c.strokeStyle='#e8b830';c.lineWidth=3;c.beginPath();c.moveTo(0,256);c.lineTo(1024,256);c.moveTo(512,0);c.lineTo(512,512);c.stroke()})})();
+  gp.position.y=0.92;gp.rotation.z=0.4;
+  const gm=new THREE.MeshStandardMaterial({map:OT,roughness:0.4}),gb=new THREE.Mesh(new _G.Sph(0.24,64,40),gm);gb.castShadow=gb.receiveShadow=true;gp.add(gb);
+  G(new _G.Tor(0.27,0.012,8,48),gold,0,0,0,gp);colCirc(GX,GZ,0.75);
+  // the mayor's office: the desk, the red velvet chair, the flags, the portrait on a gilded easel (the wall it hung on is
+  // gone), bookcases, two topiary urns, and armchairs with a tea table for visitors
+  {const dz=z0-30.6;B(2.2,0.74,0.85,0,Y+0.37,dz,WD);B(2.32,0.06,0.97,0,Y+0.77,dz,0x5a3a20);B(1.7,0.01,0.62,0,Y+0.805,dz,0x2f5a3a);[-0.75,0.75].forEach(x=>{B(0.5,0.5,0.02,x,Y+0.4,dz+0.43,0x5a3418);B(0.12,0.03,0.03,x,Y+0.55,dz+0.45,GD)});
+   [[-0.45,0.05,0.4],[-0.25,-0.05,-0.3],[0.35,0.02,0.15]].forEach(([x,o,r])=>{B(0.3,0.008,0.4,x,Y+0.812+o*0.05,dz+o,0xf8f4ea).rotation.y=r});
+   G(new _G.Cyl(0.05,0.06,0.07,14),0x1d2430,0.6,Y+0.845,dz-0.1);G(new _G.Cone(0.025,0.3,6),0xfaf6ee,0.62,Y+0.98,dz-0.1).rotation.z=-0.35;
+   const np=new THREE.Mesh(new THREE.PlaneGeometry(0.62,0.14),new THREE.MeshBasicMaterial({map:signTex(['Mayor'],256,64),toneMapped:false}));np.position.set(0,Y+0.62,dz+0.436);hs.add(np);B(0.66,0.17,0.01,0,Y+0.62,dz+0.43,GD);
+   colBox(-1.2,1.2,dz-0.5,dz+0.5)}
+  {const cz=z0-31.45;B(0.7,0.08,0.62,0,Y+0.5,cz,0x5a3a20);B(0.62,0.1,0.56,0,Y+0.58,cz,0xb0202a);B(0.7,1.25,0.1,0,Y+1.1,cz-0.28,0x5a3a20);B(0.58,1.05,0.04,0,Y+1.12,cz-0.22,0xb0202a);G(new _G.Sph(0.06,12,10),GD,0,Y+1.8,cz-0.28);
+   [[-0.3,-0.26],[0.3,-0.26],[-0.3,0.26],[0.3,0.26]].forEach(([a,b])=>B(0.06,0.48,0.06,a,Y+0.24,cz+b,0x5a3a20));[-1,1].forEach(sd=>B(0.07,0.26,0.6,sd*0.36,Y+0.72,cz,0x5a3a20));colCirc(0,cz,0.45)}
+  {const zf=z0-31.75;[-1.6,1.6].forEach((x,i)=>{G(new _G.Cyl(0.03,0.03,2.4,10),0x5a3a20,x,Y+1.2,zf);G(new _G.Sph(0.06,12,10),GD,x,Y+2.43,zf);
+     const fg=withW(new THREE.PlaneGeometry(0.75,0.5,8,4),q=>Math.max(0,(q+0.375)/0.75));fg.translate(0.375,0,0);G(fg,clothPatch(dbl(i?0x3d7cc9:0xd8352a),0.05),x+0.03,Y+2.05,zf).rotation.y=i?Math.PI-0.5:0.5;colCirc(x,zf,0.12)})}
+  {const pz=z0-32.0,PW=1.05,PH=1.31,py=Y+2.64;
+   const pt=canvasTex(256,320,c=>{const g=c.createLinearGradient(0,0,0,320);g.addColorStop(0,'#3a5a7a');g.addColorStop(1,'#1d2d3d');c.fillStyle=g;c.fillRect(0,0,256,320);c.fillStyle='#23304a';c.beginPath();c.ellipse(128,300,110,90,0,Math.PI,0);c.fill();
       c.fillStyle='#ff9ecf';c.beginPath();c.arc(128,170,78,0,7);c.fill();c.fillStyle='#fff0f6';c.beginPath();c.ellipse(128,196,40,28,0,0,7);c.fill();c.fillStyle='#17110d';[[100,158],[156,158]].forEach(([x,y])=>{c.beginPath();c.ellipse(x,y,9,12,0,0,7);c.fill()});
       c.fillStyle='#ff7fa8';[[86,190],[170,190]].forEach(([x,y])=>{c.beginPath();c.arc(x,y,12,0,7);c.fill()});c.fillStyle='#161616';c.fillRect(78,52,100,62);c.fillRect(52,108,152,12);c.fillStyle='#c0302a';c.fillRect(78,96,100,12);
       c.strokeStyle='#d4a017';c.lineWidth=6;c.beginPath();c.arc(128,256,42,0.15*Math.PI,0.85*Math.PI);c.stroke()});
-    const PW=1.05,PH=1.31,py=Y+2.64,pm=new THREE.MeshStandardMaterial({map:pt,roughness:0.6});MAYORPIC.mat=pm;
-    const pf=new THREE.Mesh(new THREE.PlaneGeometry(PW,PH),pm);pf.position.set(0,py,zb+0.045);scene.add(pf);
-    // (a carved gilt frame: a moulding with rounded edges round the canvas, a bead inside it, and a gold plaque below)
-    const rect=(w,h,P)=>{P.moveTo(-w/2,-h/2);P.lineTo(w/2,-h/2);P.lineTo(w/2,h/2);P.lineTo(-w/2,h/2);P.closePath();return P};
-    const fs=rect(PW+0.26,PH+0.26,new THREE.Shape());fs.holes.push(rect(PW,PH,new THREE.Path()));
-    const gold=new THREE.MeshStandardMaterial({color:lin(0xf0c050),metalness:0.6,roughness:0.32,envMap:skyCube,envMapIntensity:0.7,emissive:lin(0x5a3c08),emissiveIntensity:0.6});
-    const fr=new THREE.Mesh(new THREE.ExtrudeGeometry(fs,{depth:0.04,bevelEnabled:true,bevelThickness:0.03,bevelSize:0.035,bevelSegments:4,curveSegments:2}),gold);fr.position.set(0,py,zb+0.03);fr.castShadow=true;scene.add(fr);
-    const bs=rect(PW+0.02,PH+0.02,new THREE.Shape());bs.holes.push(rect(PW-0.05,PH-0.05,new THREE.Path()));
-    const bead=new THREE.Mesh(new THREE.ExtrudeGeometry(bs,{depth:0.01,bevelEnabled:true,bevelThickness:0.012,bevelSize:0.008,bevelSegments:3,curveSegments:2}),gold);bead.position.set(0,py,zb+0.05);scene.add(bead);
-    [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([a,b])=>mesh(new _G.Sph(0.05,12,8),gold,a*(PW/2+0.13),py+b*(PH/2+0.13),zb+0.1).scale.z=0.5);
-    blk(0.34,0.08,0.015,0,py-PH/2-0.22,zb+0.01,GD)}
-   [-5.7,5.7].forEach((x,i)=>{blk(1.6,2.3,0.4,x,Y+1.15,zb+0.2,WD);[0.45,1.0,1.55,2.1].forEach(y=>{blk(1.5,0.04,0.36,x,Y+y-0.2,zb+0.22,0x5a3a20);for(let k=0;k<11;k++){const h=0.3+((k*7+i*3+Math.round(y*10))%4)*0.04;blk(0.11,h,0.26,x-0.62+k*0.125,Y+y-0.18+h/2,zb+0.24,[0xb0202a,0x2f5a9a,0x2f7a4a,0xd4a017,0x6b3a8a,0x8a5a3b][(k+Math.round(y*7))%6])}});colBox(x-0.85,x+0.85,zb,zb+0.45)});
-   {const gx=-3.0,gz=z0-30.9;mesh(lathe([[0.28,0],[0.3,0.04],[0.05,0.1],[0.04,0.65],[0,0.65]],20),WD,gx,Y,gz);const gb=new THREE.Mesh(new _G.Sph(0.24,24,16),new THREE.MeshStandardMaterial({map:canvasTex(256,128,c=>{c.fillStyle='#3d7cc9';c.fillRect(0,0,256,128);c.fillStyle='#7cc35a';[[40,40,30,20],[120,60,40,25],[190,35,25,18],[80,95,22,14],[210,90,30,16]].forEach(([x,y,a,b])=>{c.beginPath();c.ellipse(x,y,a,b,0.4,0,7);c.fill()})}),roughness:0.4}));gb.position.set(gx,Y+0.92,gz);gb.rotation.z=0.4;scene.add(gb);anims.push((t,dt)=>{gb.rotation.y+=dt*0.15});
-    const mr=mesh(new _G.Tor(0.27,0.012,6,32),GD,gx,Y+0.92,gz);mr.rotation.z=0.4;colCirc(gx,gz,0.32)}
-   {const cx=0,cy=Y+3.45,cz=z0-27;mesh(new _G.Cyl(0.012,0.012,0.8,6),0x2b2b2b,cx,cy+0.55,cz);mesh(new _G.Tor(0.5,0.025,8,40),GD,cx,cy,cz).rotation.x=Math.PI/2;mesh(new _G.Tor(0.28,0.02,8,32),GD,cx,cy+0.18,cz).rotation.x=Math.PI/2;
-    for(let k=0;k<8;k++){const a=k/8*Math.PI*2;rod([cx,cy+0.4,cz],[cx+Math.cos(a)*0.5,cy,cz+Math.sin(a)*0.5],0.01,GD);mesh(new _G.Cyl(0.025,0.025,0.12,10),0xfaf6ee,cx+Math.cos(a)*0.5,cy+0.07,cz+Math.sin(a)*0.5);mesh(new THREE.SphereGeometry(0.04,10,8),matGlow,cx+Math.cos(a)*0.5,cy+0.17,cz+Math.sin(a)*0.5,scene,true)}}
-   [-1,1].forEach(sd=>{const ax=sd*5.4,az=z0-22.9,g=sgroup(ax,Y,az,sd>0?-2.4:2.4);blk(0.75,0.35,0.7,0,0.28,0,0xb0202a,g);blk(0.75,0.6,0.15,0,0.68,-0.3,0xb0202a,g);[-1,1].forEach(q=>blk(0.13,0.3,0.7,q*0.35,0.55,0,0x9a1a24,g));[-1,1].forEach(a=>[-1,1].forEach(b=>blk(0.06,0.12,0.06,a*0.3,0.06,b*0.28,0x5a3a20,g)));colCirc(ax,az,0.45)});
-   {const tx=0,tz=z0-22.6;mesh(new _G.Cyl(0.35,0.35,0.04,24),WD,tx+4.2,Y+0.55,tz);mesh(new _G.Cyl(0.04,0.06,0.55,10),WD,tx+4.2,Y+0.27,tz);mesh(lathe([[0.06,0],[0.09,0.08],[0.05,0.13],[0,0.13]],16),0xf6f2ea,tx+4.2,Y+0.57,tz);mesh(new _G.Cyl(0.03,0.025,0.05,10),0xf6f2ea,tx+4.0,Y+0.595,tz+0.1);colCirc(tx+4.2,tz,0.38)}}
-  [[-3.5,-31.5],[3.5,-31.5]].forEach(([x,z])=>{blk(1,0.6,1,x,0.6,z0+z,0xb5773e);addTree(x,z0+z,{y:0.9,s:0.55,collide:false,near:true,type:'round'});colCirc(x,z0+z,0.7)});
+   const pm=new THREE.MeshStandardMaterial({map:pt,roughness:0.6});MAYORPIC.mat=pm;
+   const pf=new THREE.Mesh(new THREE.PlaneGeometry(PW,PH),pm);pf.position.set(0,py,pz+0.045);hs.add(pf);B(PW+0.2,PH+0.2,0.02,0,py,pz+0.01,0x5a3a20);
+   // (a carved gilt frame: a moulding with rounded edges round the canvas, a bead inside it, corner bosses)
+   const rect=(w,h,P)=>{P.moveTo(-w/2,-h/2);P.lineTo(w/2,-h/2);P.lineTo(w/2,h/2);P.lineTo(-w/2,h/2);P.closePath();return P};
+   const fs=rect(PW+0.26,PH+0.26,new THREE.Shape());fs.holes.push(rect(PW,PH,new THREE.Path()));
+   const fr=new THREE.Mesh(new THREE.ExtrudeGeometry(fs,{depth:0.04,bevelEnabled:true,bevelThickness:0.03,bevelSize:0.035,bevelSegments:4,curveSegments:2}),gold);fr.position.set(0,py,pz+0.03);fr.castShadow=true;hs.add(fr);
+   const bs=rect(PW+0.02,PH+0.02,new THREE.Shape());bs.holes.push(rect(PW-0.05,PH-0.05,new THREE.Path()));
+   const bead=new THREE.Mesh(new THREE.ExtrudeGeometry(bs,{depth:0.01,bevelEnabled:true,bevelThickness:0.012,bevelSize:0.008,bevelSegments:3,curveSegments:2}),gold);bead.position.set(0,py,pz+0.05);hs.add(bead);
+   [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([a,b])=>G(new _G.Sph(0.05,12,8),gold,a*(PW/2+0.13),py+b*(PH/2+0.13),pz+0.1).scale.z=0.5);
+   // (the easel: two legs splayed at the foot and one behind, a ledge the frame stands on with a brass plaque, a bar)
+   [-1,1].forEach(s=>rod([s*0.55,Y,pz+0.16],[s*0.1,Y+3.6,pz-0.03],0.026,gold,hs));rod([0,Y+3.4,pz-0.03],[0,Y,pz-0.32],0.022,gold,hs);
+   B(1.36,0.05,0.14,0,Y+1.795,pz+0.07,gold);B(0.34,0.036,0.01,0,Y+1.795,pz+0.145,GD);rod([-0.425,Y+1.0,pz+0.107],[0.425,Y+1.0,pz+0.107],0.018,gold,hs);colBox(-0.62,0.62,pz-0.36,pz+0.2)}
+  [-6.09,6.09].forEach((x,i)=>{const zc=z0-32.05;B(1.6,2.3,0.04,x,Y+1.15,zc-0.18,WD);[-1,1].forEach(s=>B(0.05,2.3,0.4,x+s*0.775,Y+1.15,zc,WD));B(1.68,0.07,0.46,x,Y+2.335,zc+0.01,0x5a3a20);B(1.6,0.1,0.4,x,Y+0.05,zc,0x5a3a20);
+    [0.1,0.64,1.18,1.72].forEach((t,j)=>{if(j)B(1.5,0.04,0.36,x,Y+t-0.02,zc,0x5a3a20);for(let k=0;k<11;k++){const h=0.3+((k*7+i*3+j*5)%4)*0.04;B(0.11,h,0.26,x-0.62+k*0.125,Y+t+h/2,zc-0.02,[0xb0202a,0x2f5a9a,0x2f7a4a,0xd4a017,0x6b3a8a,0x8a5a3b][(k+j*3)%6])}});colBox(x-0.85,x+0.85,zc-0.22,zc+0.22)});
+  [-3.36,3.36].forEach(x=>{const z=z0-31.85;G(lathe([[0,0],[0.2,0],[0.22,0.05],[0.12,0.1],[0.1,0.18],[0.16,0.24],[0.28,0.42],[0.3,0.52],[0.27,0.56],[0,0.56]],32),marble,x,Y,z);
+    G(new _G.Sph(0.36,24,18),0x4a9446,x,Y+0.86,z);G(new _G.Sph(0.2,20,14),0x4a9446,x,Y+1.33,z);colCirc(x,z,0.4)});
+  [-1,1].forEach(sd=>{const ax=sd*5.4,az=z0-22.9,g=new THREE.Group();g.position.set(ax,Y,az);g.rotation.y=sd>0?-2.4:2.4;hs.add(g);blk(0.75,0.35,0.7,0,0.28,0,0xb0202a,g);blk(0.75,0.6,0.15,0,0.68,-0.3,0xb0202a,g);
+    [-1,1].forEach(q=>blk(0.13,0.3,0.7,q*0.35,0.55,0,0x9a1a24,g));[-1,1].forEach(a=>[-1,1].forEach(b=>blk(0.06,0.12,0.06,a*0.3,0.06,b*0.28,0x5a3a20,g)));colCirc(ax,az,0.45)});
+  {const tx=4.2,tz=z0-22.6;G(new _G.Cyl(0.35,0.35,0.04,24),WD,tx,Y+0.55,tz);G(new _G.Cyl(0.04,0.06,0.55,10),WD,tx,Y+0.27,tz);G(lathe([[0.06,0],[0.09,0.08],[0.05,0.13],[0,0.13]],16),0xf6f2ea,tx,Y+0.57,tz);G(new _G.Cyl(0.03,0.025,0.05,10),0xf6f2ea,tx-0.2,Y+0.595,tz+0.1);colCirc(tx,tz,0.38)}
+  mergeDeep(hs,true);mergeDeep(rs);
+  // the floor and the stair you walk on (they move: see pose), kept clear of cables, which go under the floor instead
+  const podP={t:'box',minX:-8,maxX:8,minZ:ZB,maxZ:ZF,h:F0,under:true},stepP={t:'ramp',minX:-1.5,maxX:1.5,minZ:ZF,maxZ:ZF+TD*(F0/RR-0.5),axis:'z',hA:F0-RR/2,hB:0,under:true};
+  platforms.push(podP,stepP);CABLEX.push({minX:-8.3,maxX:8.3,minZ:ZB-0.3,maxZ:ZF+0.3},{minX:-1.8,maxX:1.8,minZ:ZF,maxZ:ZF+TD*NS+0.3});
+  reserve(0,ZC,10.5);
+  // ---- how it all stands at a point in the charge (0 to 10): the floor goes up first, with the tower's first lift; the
+  // walls follow it out of the floor, and the columns grow with the tower's second lift, the walls just under the roof;
+  // then the chandelier and the globe
+  const chand=(e,colH)=>{const s=1+1.2*e,cy=F0+3.2+2.2*e;cgp.position.y=cy;cgp.scale.setScalar(s);
+    [[cB,sm(e*1.6)],[cC,sm(e*1.6-0.3)],[cX,sm(e*1.4-0.4)]].forEach(([g,k])=>{g.visible=k>0.002;g.scale.setScalar(Math.max(k,0.002))});
+    const top=cy+0.6*s;chain.position.y=top;chain.scale.set(s,Math.max(0.01,F0+colH-top),s)};
+  const globe=eg=>{ns.visible=eg>0.002;ns.scale.set(1,Math.max(eg,0.002),1);os.visible=eg<0.66;os.scale.set(1,Math.max(0.002,1-eg*1.5),1);
+    gp.position.y=0.92+0.38*eg;gp.scale.setScalar(1+1.4167*eg);const m=eg>0.5?GT:OT;if(gm.map!==m)gm.map=m};
+  const _q={},_w={};
+  // (when the walls come up, anyone standing where one rises is moved in off it, into the hall)
+  const keepIn=()=>{const P=PIECES.byId[PID];if(!P)return;W2S(px,pz,P,_q);const x0=_q.x,zq=_q.z;
+    if(x0<-8.4||x0>8.4||zq<ZB-0.4||zq>ZF+0.4||Math.abs(ph-(P.y||0)-podP.h)>1.2)return;
+    const lim=7.45-0.4;let x=Math.max(-lim,Math.min(lim,x0)),z=Math.max(BZ+0.4,zq);if(Math.abs(x)>1.2)z=Math.min(FZ-0.4,z);
+    if(x!==x0||z!==zq){S2W(x,z,P,_w);px=_w.x;pz=_w.z}};
+  // (from below, the risen podium and stair keep you a little way off their sides, so you never stand with your face in
+  // the stone: the stair first, by its height where you are, then the podium, except where the stair meets it)
+  const out=(x,z,h,x0,x1,za,zb,top,m)=>{if(x<=x0-m||x>=x1+m||z<=za-m||z>=zb+m||h>top-0.55||(x>x0&&x<x1&&z>za&&z<zb))return null;
+    return x<=x0?[x0-m,z]:x>=x1?[x1+m,z]:z<=za?[x,za-m]:[x,zb+m]};
+  const keepOut=()=>{if(hg.position.y<0.25||mode!=='walk')return;const P=PIECES.byId[PID];if(!P)return;W2S(px,pz,P,_q);let x=_q.x,z=_q.z;const h=ph-(P.y||0);
+    if(x<-9||x>9||z<ZB-1||z>stepP.maxZ+1)return;let moved=false,r;
+    const fz=Math.max(ZF,Math.min(stepP.maxZ,z)),sh=stepP.hA+(stepP.hB-stepP.hA)*(fz-ZF)/(stepP.maxZ-ZF);
+    if((r=out(x,z,h,-1.5,1.5,ZF,stepP.maxZ,sh+RR/2,0.3))){[x,z]=r;moved=true}
+    if(!(z>=ZF&&Math.abs(x)<1.8)&&(r=out(x,z,h,-8,8,ZB,ZF,podP.h,0.3))){[x,z]=r;moved=true}
+    if(moved){S2W(x,z,P,_w);px=_w.x;pz=_w.z}};
+  const pose=(ct,quiet)=>{const L=LIFT*sm(ct/3.9),Gr=H0*sm((ct-4.6)/3.9),colH=H0+Gr,wt=Math.min(H1*sm((ct-3.9)/4.6),colH),e=sm((ct-6)/3.5),eg=sm((ct-6.6)/3.2);
+    hg.position.y=L;rg.position.y=Gr;shaft.scale.y=(S0+Gr)/S0;wg.position.y=wt-HW;
+    podP.h=F0+L;stepP.hA=F0+L-RR/2;stepP.maxZ=ZF+TD*((F0+L)/RR-0.5);
+    chand(e,colH);globe(eg);HALL.st={L,G:Gr,colH,wt,e,eg};
+    if(!quiet){const on=wt>0.5;if(on!==HALL.won){HALL.won=on;if(on)keepIn();WC.forEach(c=>c.on=on)}}};
+  // ---- the mirrors' picture of the hall: taken a face a frame (six frames in all) when the walls first show, again as
+  // the hall grows and as the light changes through the day, and only while you are near. it is rendered for the same
+  // output the screen gets (linear with the post effects, sRGB without), so no shader has to be built again for it
+  let capF=-1,capT=0,cap=null,lastCt=-1,disp=-1,tgt=0,bnc=0;const _v=new THREE.Vector3(),todD=(a,b)=>{const d=Math.abs(a-b)%1;return Math.min(d,1-d)};
+  const capStart=(S,b)=>{const enc=POST.on?THREE.LinearEncoding:THREE.sRGBEncoding;
+    if(rts[0].texture.encoding!==enc){rts.forEach(r=>r.dispose());rts=[0,1].map(()=>new THREE.WebGLCubeRenderTarget(256,rtOpt(POST.on)));
+      boxMs.forEach((m,i)=>{m.envMap=rts[i].texture;m.needsUpdate=true});disp=-1;wallI.material=skyM}
+    HU.uBmax.value.y=F0+S.colH;cap={wt:S.wt,e:S.e,colH:S.colH,tod:DAY.tod};tgt=disp===0?1:0;capF=0;if(b!=null)bnc=b};
+  // (one face of the picture; the shadows already drawn for this frame are used as they are)
+  const capFace=i=>{const r0=renderer.getRenderTarget(),SM=renderer.shadowMap,nu=SM.needsUpdate;SM.needsUpdate=false;wallI.material=disp<0?standIn:boxMs[disp];
+    renderer.setRenderTarget(rts[tgt],i);renderer.render(scene,cube.children[i]);renderer.setRenderTarget(r0);SM.needsUpdate=nu;wallI.material=disp<0?skyM:boxMs[disp]};
+  pose(0,true);
+  HALL.pose=pose;
+  HALL.set=(ct,t,dt)=>{if(ct!==lastCt){lastCt=ct;pose(ct,false);hg.updateMatrixWorld(true);HU.uHinv.value.copy(hg.matrixWorld).invert()}
+    const S=HALL.st;gb.rotation.y+=dt*(0.15+5*Math.sin(Math.PI*S.eg));
+    keepOut();
+    if(capF>=0){capFace(capF);if(++capF>5){capF=-1;disp=tgt;wallI.material=boxMs[disp];if(bnc>0){bnc--;capStart(S)}}}
+    else if(S.wt>0.3&&(capT-=dt)<=0){capT=0.5;trueWorld(cube,_v);   // (in true world terms: getWorldPosition here gives the old strip's)
+      if(_v.distanceToSquared(camera.position)<2500&&(!cap||Math.abs(S.wt-cap.wt)>1.5||Math.abs(S.e-cap.e)>0.3||Math.abs(S.colH-cap.colH)>1||todD(DAY.tod,cap.tod)>0.012))capStart(S,disp<0?2:1)}};
+}
+function buildArea3(z0){
+  // (a loop of walkway right round the hall, from the street by the gate to the far side, with a spur to the third
+  // puzzle. every place's walkway is 3 m wide, so the paths are even all round the ring)
+  paths([[[0,z0-1],[0,z0-20.5]],[[0,z0-3],[11,z0-3]],[[11,z0-3],[11,z0-41]],[[0,z0-3],[-11,z0-3]],[[-11,z0-3],[-11,z0-41]],[[-11,z0-41],[11,z0-41]],[[0,z0-41],[0,z0-43.5]],[[11,z0-30],[14.6,z0-30]]],3);
+  stall(-8,z0-9,'e',0xff6b57,'apple');stall(-8,z0-16,'e',0x3d7cc9,'orange');stall(8,z0-9,'w',0x2f9d6a,'banana');stall(8,z0-16,'w',0x8a5ad6,'grape');
+  buildHall3(z0);
+  for(let i=0;i<12;i++)RS();   // (in place of the two planters' trees that stood in the hall: every later random draw stays as it was)
   clockTower(14,z0-39,true);
-  lamp(-2.8,z0-5);lamp(2.8,z0-5);lamp(-2.8,z0-19.6);lamp(13,z0-21);lamp(9,z0-34);
+  lamp(-2.8,z0-5);lamp(2.8,z0-5);lamp(-2.8,z0-19.6);lamp(13,z0-21);lamp(9,z0-34);lamp(-13,z0-21);lamp(-9,z0-34);
   bench(8.35,z0-36,'e');bench(2.9,z0-12.5,'w');
   // bunting across the market street
   [-12.5,-5.5].forEach(z=>bunting(-6.6,z0+z,6.6,z0+z,3.1,0.5,[1,1]));
@@ -2771,26 +2979,13 @@ function palm(x,z,h,lean,ry){const g=sgroup(x,0,z,ry),sc=h/7.2;
   [0.7,3.4].forEach(a=>{const f=mesh(palmFrondGeo(Math.round(2.6*sc*10)/10,0.9,true),palmFrondMat,top[0],top[1]-0.25,top[2],g);f.rotation.order='YXZ';f.rotation.set(1.05,a+ry,0)});
   for(let k=0;k<8;k++){const a=k*0.8,c=mesh(coconutGeo,dbl([0x6f8a2c,0x7a9a34,0x6b4a2a,0x8a6a34][k%4],{side:THREE.FrontSide,roughness:0.55}),top[0]+Math.cos(a)*0.22,top[1]-0.3-(k%3)*0.1,top[2]+Math.sin(a)*0.22,g);c.scale.setScalar(0.13*Math.max(0.8,sc))}
   colCirc(x,z,0.35);reserve(x,z,1.6)}
-function lighthouse(x,z){const H=11,R=y=>1.5-(y-1)/(H-1)*0.5;
+// the lighthouse out on its rocks in the sea at the far end of the beach. it is Number Bond Beach's laser tower, so it is built
+// with the other towers once the island is put together (see lighthouseBody and lighthouseFx); here are its rocks and
+// where it stands, and sx: where the post on the shore stands that its cable comes to
+let LIGHTHOUSE=null;
+function lighthouse(x,z,sx){
   for(let i=0;i<10;i++){const a=i/10*6.28;INST.rock.push({x:x+Math.cos(a)*(2.3+RS()*0.6),y:0.25,z:z+Math.sin(a)*(2.3+RS()*0.6),s:1.4+RS()*1.2,sy:0.9+RS()*0.5,ry:RS()*6,c:pick([0xa9a59c,0x9a968c])})}
-  mesh(new THREE.CylinderGeometry(2.3,2.7,1.0,48),0xb9ad96,x,0.5,z);
-  for(let k=0;k<5;k++){const y0=1+k*(H-1)/5,y1=y0+(H-1)/5;mesh(lathe([[R(y0),y0],[R(y1),y1]],64),k%2?0xfffaf0:0xd8352a,x,0,z)}
-  mesh(new THREE.CylinderGeometry(1.55,1.4,0.2,48),0x2b3a42,x,H+0.1,z);mesh(new THREE.TorusGeometry(1.5,0.03,8,64),0x2b3a42,x,H+0.75,z).rotation.x=Math.PI/2;
-  for(let k=0;k<16;k++){const a=k/16*Math.PI*2;mesh(new THREE.CylinderGeometry(0.02,0.02,0.65,8),0x2b3a42,x+Math.cos(a)*1.5,H+0.5,z+Math.sin(a)*1.5)}
-  const lampM=matGlow.clone(),lampOff=new THREE.Color(0xc9d6de);mesh(new THREE.CylinderGeometry(0.75,0.75,1.2,32),lampM,x,H+0.8,z,scene,true);
-  for(let k=0;k<8;k++){const a=k/8*Math.PI*2;mesh(new THREE.CylinderGeometry(0.035,0.035,1.2,8),0x2b3a42,x+Math.cos(a)*0.77,H+0.8,z+Math.sin(a)*0.77)}
-  mesh(lathe([[0.9,0],[0.85,0.25],[0.6,0.55],[0.25,0.75],[0,0.8]],48,24),0xd8352a,x,H+1.4,z);mesh(new THREE.SphereGeometry(0.12,16,12),matBrass,x,H+2.25,z);
-  [3.5,6.5].forEach(y=>archWindow(sgroup(x,0,z+R(y)+0.01,0),y,0.4,0.6,true));
-  const beam=new THREE.Group();beam.position.set(x,H+0.8,z);scene.add(beam);
-  // the beam is a faint haze of light: brightest at the lamp, fading away along its length and towards its soft edges
-  const bm=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{col:{value:new THREE.Color(0xfff0cc)},k:{value:1}},toneMapped:false,fog:false,
-    vertexShader:'varying vec3 vP;varying vec3 vN;varying vec3 vV;void main(){vP=position;vec4 mv=modelViewMatrix*vec4(position,1.0);vV=-mv.xyz;vN=normalMatrix*normal;gl_Position=projectionMatrix*mv;}',
-    fragmentShader:'uniform vec3 col;uniform float k;varying vec3 vP;varying vec3 vN;varying vec3 vV;void main(){float d=clamp(length(vP)/26.0,0.0,1.0);float e=abs(dot(normalize(vN),normalize(vV)));float a=0.3*k*pow(1.0-d,1.5)*pow(e,1.6);gl_FragColor=vec4(col*a,1.0);}'});
-  [1,-1].forEach(sd=>{const cg=new _G.Cone(2.6,26,32,1,true);cg.rotateZ(sd*Math.PI/2);cg.translate(sd*13,0,0);beam.add(new THREE.Mesh(cg,bm))});
-  const lg=new THREE.Sprite(new THREE.SpriteMaterial({map:LAMPGLOW.map,color:0xfff2cc,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,fog:false,opacity:0.9}));lg.position.set(x,H+0.8,z);lg.scale.set(4,4,1);lg.userData.noCull=1;scene.add(lg);
-  // the light comes on as night falls (the moment the moon shows on the clock) and goes off when day breaks
-  anims.push((t,dt)=>{const on=sstep(-0.01,-0.05,DAY.s);beam.visible=lg.visible=on>0.01;beam.rotation.y+=dt*0.8;bm.uniforms.k.value=on*(1+DAY.night*1.4);
-    lg.material.opacity=0.9*on;lg.scale.setScalar(3.5+DAY.night*3);lampM.color.copy(lampOff).lerp(matGlow.color,on)})}
+  LIGHTHOUSE={x,z,sx}}
 function buildBeach(z0){const S=11,zc=z0-AREA/2;
   flat(new THREE.PlaneGeometry(AW+S,AREA),0xf0dca0,(S-AW)/2,0.016,zc);flat(new THREE.PlaneGeometry(2.2,AREA),0xd4bf8e,S-0.6,0.018,zc);
   const fm=matFoam.clone(),foam=[0,1].map(i=>{const m=flat(new THREE.PlaneGeometry(0.5,AREA),fm,S-0.4,0.075+i*0.002,zc);m.userData.st=0;return m});
@@ -2813,7 +3008,7 @@ function buildBeach(z0){const S=11,zc=z0-AREA/2;
   [[-20.5,-11,7,1.6,0.3],[-20,-33,7.5,-1.4,2.2],[-21,-55,6.8,1.8,4],[8.6,-6,7,1.5,-0.5],[9,-45,7.3,-1.7,1.2],[8.8,-66,6.5,1.4,2]].forEach(([x,z,h,l,ry])=>palm(x,z0+z,h,l,ry));
   [[-10,-12,0xff6b57,'#ff6b57'],[8.6,-19,0x3d7cc9,'#3d7cc9'],[-11,-41,0x2f9d6a,'#2f9d6a'],[8.7,-40.5,0xffd23f,'#e8b400'],[-10,-52,0x8a5ad6,'#8a5ad6'],[8.6,-60,0xff9ecf,'#f06aa0']].forEach(([x,z,c,css])=>beachSpot(x,z0+z,c,css));
   sandcastle(4,z0-19.5,0.9);sandcastle(-6,z0-37,1.1);sandcastle(3.6,z0-61,1);
-  iceKiosk(-14,z0-34);beachBall(-5,z0-24.5);lighthouse(24.5,z0-60);
+  iceKiosk(-14,z0-34);beachBall(-5,z0-24.5);lighthouse(24.5,z0-60,S-0.8);
   for(let i=0;i<40;i++){const x=S-0.6+RS()*2.4,z=z0-2-RS()*(AREA-4);if(Math.abs(z-pzc)<3.5||Math.abs(z-(z0-60))<4)continue;const s=0.4+RS()*0.8,ry=RS()*6,c=pick([0xa9a59c,0xb9b4a8,0x9a968c]);
     INST.rock.push({x,y:0.1*s,z,s,sy:s*0.55,ry,c})}
   bench(2.6,z0-20,'e');bench(-2.6,z0-48,'e');lamp(2.2,z0-10);lamp(-2.2,z0-30);lamp(2.2,z0-50);lamp(2.2,z0-66);
@@ -2994,8 +3189,8 @@ function buildCastle(z0){
   for(let i=0;i<4;i++){bannerPole(-2.7,z0-6-i*8,i);bannerPole(2.7,z0-10-i*8,i+1)}
   // the moat runs right across the island, out to the sea at both ends, fading into it (the drawbridge spans it)
   {const mc=(mz0+mz1)/2,xL=-(X_IN-0.5),xR=coastX(1,mc)+9,W=xR-xL,xc=(xL+xR)/2;
-   flat(new THREE.PlaneGeometry(W,mz0-mz1),fadeAtSea(matWater,mc,true),xc,0.07,mc).userData.water=1;flat(new THREE.PlaneGeometry(W,mz0-mz1-1),fadeAtSea(M(0x21435a),mc),xc,0.05,mc);
-   [mz0,mz1].forEach(zz=>{blk(-xL,0.22,0.35,xL/2,0.11,zz,0xb9ad96,scene,true);const e=coastX(1,zz)+0.4;blk(e,0.22,0.35,e/2,0.11,zz,0xb9ad96,scene,true)});
+   flat(new THREE.PlaneGeometry(W,mz0-mz1),fadeAtSea(matWater,mc,true,xc,-1.5,1.5),xc,0.07,mc).userData.water=1;flat(new THREE.PlaneGeometry(W,mz0-mz1-1),fadeAtSea(M(0x21435a),mc,false,xc,-1.5,1.0),xc,0.05,mc);
+   [mz0,mz1].forEach(zz=>{blk(-xL,0.22,0.35,xL/2,0.11,zz,0xb9ad96,scene,true);const e=coastX(1,zz)-0.3;blk(e,0.22,0.35,e/2,0.11,zz,0xb9ad96,scene,true)});   // (the kerbs stop at the waterline)
    // (moat: the hill-side wall is built straight across it, not round it)
    colliders.push({t:'wbox',minX:xL,maxX:xR,minZ:mz1,maxZ:mz0,on:true,moat:1});waters.push({box:1,minX:xL,maxX:xR,minZ:mz1-0.3,maxZ:mz0+0.3,moat:1});SNDS.push({k:'water',box:1,minX:xL,maxX:xR,minZ:mz1,maxZ:mz0})}
   // the drawbridge: hinged at the castle side, raised until puzzle 4 is solved, then lowered on its chains
@@ -3769,8 +3964,8 @@ function buildRiver(gz,o){const c=gz-GAP/2,hw=3.4,L=hw+1.8,H=0.85,deck=o.stone?0
   // the river starts in its spring at the foot of the hill (it ends there, inside the spring's ring of stones and its sandy
   // shore: nothing of it runs on past them over the grass) and runs out to the sea on the other side
   const sx=-X_IN+3.3,xL=sx+0.5,xR=coastX(1,c)+9,RW=xR-xL,xc=(xL+xR)/2;
-  flat(new THREE.PlaneGeometry(RW,hw*2+2.6),fadeAtSea(M(0xe6d2a0),c),xc,0.024,c);
-  flat(new THREE.PlaneGeometry(RW,hw*2),fadeAtSea(matWater,c,true),xc,0.072,c).userData.water=1;flat(new THREE.PlaneGeometry(RW,hw*2-1.6),fadeAtSea(M(0x2d7fae),c),xc,0.05,c);
+  flat(new THREE.PlaneGeometry(RW,hw*2+2.6),fadeAtSea(M(0xe6d2a0),c,false,xc,-2.6,-0.4),xc,0.024,c);
+  flat(new THREE.PlaneGeometry(RW,hw*2),fadeAtSea(matWater,c,true,xc,-1.5,1.5),xc,0.072,c).userData.water=1;flat(new THREE.PlaneGeometry(RW,hw*2-1.6),fadeAtSea(M(0x2d7fae),c,false,xc,-1.5,1.0),xc,0.05,c);
   colliders.push({t:'wbox',minX:xL,maxX:xR,minZ:c-hw+0.3,maxZ:c+hw-0.3,on:true});waters.push({box:1,minX:xL,maxX:xR,minZ:c-hw,maxZ:c+hw});
   // the spring: a round pool ringed with stones, where its water wells up (wide enough that the river's end lies inside it)
   {flat(new THREE.CircleGeometry(3.62,48),matWater,sx,0.074,c).userData.water=1;flat(new THREE.CircleGeometry(4.95,48),0xe6d2a0,sx,0.023,c);
@@ -4336,8 +4531,11 @@ function innerWall(r){const id=AREA_OF_ROOM[r],th=WALLTHEME[ROOMS[r].key]||'hedg
      best={s:0,x:E.x,z:E.z,ux,uz,deck:E.deck,shore:[E.x+ux*t,E.z+uz*t]};
      for(const k of ['reed','cattail'])for(let i=INST[k].length-1;i>=0;i--){const o=INST[k][i];if(Math.hypot(o.x-best.shore[0],o.z-best.shore[1])<0.7)INST[k].splice(i,1)}
      colCirc(best.shore[0],best.shore[1],0.14);reserve(best.shore[0],best.shore[1],0.6)}
+   // Number Bond Beach's is its lighthouse, out on its rocks in the sea. its cable comes to a post on the shore in line with it,
+   // and runs out over the water on two poles (see lighthouseFx)
+   if(id==='beach'&&LIGHTHOUSE){const L=LIGHTHOUSE;best={s:0,x:L.x,z:L.z,ux:-1,uz:0,light:1,shore:[L.sx,L.z]};colCirc(L.sx,L.z,0.14);reserve(L.sx,L.z,0.6)}
    if(best){colCirc(best.x,best.z,1.25);reserve(best.x,best.z,2.6);
-     TOWERS[id]={r,id,col,x:best.x,z:best.z,ux:best.ux,uz:best.uz,st:0,t:0,deck:best.deck||0,shore:best.shore};
+     TOWERS[id]={r,id,col,x:best.x,z:best.z,ux:best.ux,uz:best.uz,st:0,t:0,deck:best.deck||0,shore:best.shore,light:best.light||0};
      ROOMS[r].towerPt=best.shore?best.shore.slice():best.inHouse?[TIMESHOUSE.wallX+0.06,best.z-1.05]:best.inClock?[best.x+best.ux*2.12,best.z+best.uz*2.12]:[best.x+best.ux*1.38,best.z+best.uz*1.38]}}   // (into the house or the clock tower through its wall)
   // lanterns: inside both loop gates
   MSPOTS.push({r,id,x:3.8,z:z0+1.9,face:[0,1]},{r,id,x:3.8,z:zBot-1.9,face:[0,-1]})}
@@ -4517,7 +4715,10 @@ LAMPS.forEach(([x,z])=>placeLamp(x,z));
 function layCables(){
   const CG=0.5,DI=[1,-1,0,0],DJ=[0,0,1,-1];
   ROOMS.forEach((room,r)=>{
-    const z0=z0s[r],zBot=z0-AREA,L=room.list,x0=-AW+0.6,zT=z0-0.4,NX=Math.floor((2*AW-1.2)/CG)+1,NZ=Math.floor((AREA-0.7)/CG)+1,N=NX*NZ;
+    // (the grid is the place's width, and reaches further out where a panel stands beyond it, such as the castle's seventh
+    // on the east side of its courtyard: every cable to it is then laid on the grid like any other, on the island only)
+    const z0=z0s[r],zBot=z0-AREA,L=room.list,xs=L.map(p=>p.cablePt[0]).concat(room.towerPt?[room.towerPt[0]]:[]),xA=-AW+0.6,xB=AW-0.6,
+      x0=xA-CG*Math.max(0,Math.ceil((xA-Math.min(...xs)+2)/CG)),zT=z0-0.4,NX=Math.floor((Math.max(xB,Math.max(...xs)+2)-x0)/CG)+1,NZ=Math.floor((AREA-0.7)/CG)+1,N=NX*NZ;
     const X=i=>x0+i*CG,Z=j=>zT-j*CG,bl=new Uint8Array(N),used=new Uint8Array(N),hh=new Float32Array(N);
     const span=(a0,a1,b0,b1,f)=>{const i0=Math.max(0,Math.ceil((a0-x0)/CG)),i1=Math.min(NX-1,Math.floor((a1-x0)/CG)),j0=Math.max(0,Math.ceil((zT-b1)/CG)),j1=Math.min(NZ-1,Math.floor((zT-b0)/CG));
       for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)f(j*NX+i,X(i),Z(j))};
@@ -4527,6 +4728,7 @@ function layCables(){
     colliders.forEach(c=>{if(c.dyn)return;if(c.t==='box')span(c.minX-m,c.maxX+m,c.minZ-m,c.maxZ+m,k=>bl[k]=1);
       else if(c.t==='circ'){const R=c.r+m;span(c.x-R,c.x+R,c.z-R,c.z+R,(k,x,z)=>{if((x-c.x)**2+(z-c.z)**2<R*R)bl[k]=1})}});
     CABLEX.forEach(c=>span(c.minX,c.maxX,c.minZ,c.maxZ,k=>bl[k]=1));
+    for(let i=0;i<NX;i++){const x=X(i);if(x>xA-1e-6&&x<xB+1e-6)continue;for(let j=0;j<NZ;j++)if(!onIslandS(x,Z(j),0.8))bl[j*NX+i]=1}   // (out past the place's width: not off the shore)
     // a second, stricter map keeps cables well clear of buildings, walls and hedges (never under eaves or along walls)
     const bl2=bl.slice(),mb=0.6;colliders.forEach(c=>{if(!c.dyn&&!c.panel&&c.t==='box')span(c.minX-mb,c.maxX+mb,c.minZ-mb,c.maxZ+mb,k=>bl2[k]=1)});
     for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++)hh[j*NX+i]=heightAt(X(i),Z(j));
@@ -4557,9 +4759,14 @@ function layCables(){
           else if(nk!==t&&((ni>0&&used[nk-1])||(ni<NX-1&&used[nk+1])||(nj>0&&used[nk-NX])||(nj<NZ-1&&used[nk+NX]))){if(spacing&&!nearE(nk,ea)&&!nearE(nk,eb))continue;c+=1.5}
           const ng=g+c,ns=nk*4+nd;if(ng<G[ns]){G[ns]=ng;from[ns]=st;push(ng+1.3*(Math.abs(ni-ti)+Math.abs(nj-tj)),ns,ng)}}}
       return null}
-    function toPts(cells,a,b){
+    function toPts(cells,a,b,da,db){
       const P=cells.map(k=>[X(k%NX),Z((k/NX)|0)]);if(P.length<2)return route(a,b,'xz');
       const C=[P[0]];for(let q=1;q<P.length-1;q++){const h1=P[q][1]===P[q-1][1],h2=P[q+1][1]===P[q][1];if(h1!==h2)C.push(P[q])}C.push(P[P.length-1]);
+      // (where the stretch at an end leads straight out from its panel and lies within a third of a cell of the end point,
+      // it is moved over onto it, so the cable leaves the panel in one straight line instead of with a little step)
+      const snap=(A,B,e,dir)=>{const v=Math.abs(A[0]-B[0])<1e-6,k=v?0:1,dd=e[k]-A[k];if(Math.abs(dd)<1e-6||Math.abs(dd)>0.16)return;
+        if(dir&&Math.abs(dir[k])>0.5)return;A[k]=e[k];B[k]=e[k]};
+      if(C.length>1){snap(C[0],C[1],a,da);snap(C[C.length-1],C[C.length-2],b,db)}
       // keep the grid route exactly as found (so cables keep their spacing) and join each end point with a tiny jog
       const out=[a],d=1e-6;
       if(Math.abs(a[0]-C[0][0])>d&&Math.abs(a[1]-C[0][1])>d)out.push([a[0],C[0][1]]);
@@ -4568,14 +4775,23 @@ function layCables(){
       out.push(b);return out}
     const legs=[],legPts=[],legLv=[],legCells=[];
     const tryLeg=(ea,eb,maxLv)=>{for(let l=0;l<=maxLv;l++){const c=astar(ea,eb,l);if(c)return[c,l]}return[null,9]};
+    // (a leg the place lays under a building's floor takes its cells before any cable is routed, so none crosses it)
+    const underPts=k=>[[E[k-1][0],E[k-1][1]],...room.underLegs[k].map(v=>[v[0],z0+v[1]]),[E[k][0],E[k][1]]];
+    if(room.underLegs)Object.keys(room.underLegs).forEach(k=>{const P=underPts(+k);for(let s=0;s<P.length-1;s++){const A=P[s],B=P[s+1],len=Math.hypot(B[0]-A[0],B[1]-A[1]);
+      for(let u=0;u<=len;u+=CG/2){const x=A[0]+(B[0]-A[0])*u/(len||1),z=A[1]+(B[1]-A[1])*u/(len||1);used[cellOf(x,z)]=1;reserve(x,z,0.3)}}});
     for(let q=0;q<E.length-1;q++){const ea=E[q],eb=E[q+1];
-      // (a leg the place asks to be strung straight across, such as Odd and Even Pond's from the end of the pier to the
-      // island: one span from a post behind the one panel to a post behind the next, coming in square to the next panel's
-      // back so that post stands right behind it)
-      if(room.spanLegs&&room.spanLegs.includes(q+1)){const pts=[[ea[0],ea[1]]];if(eb[2])pts.push([eb[0]+eb[2][0]*1.6,eb[1]+eb[2][1]*1.6]);pts.push([eb[0],eb[1]]);legs.push(spanCable(pts));legPts.push(pts);legLv.push(0);legCells.push(null);continue}
-      // (a leg the place lays dead straight, post to post, along the ground: the cells under it are taken)
-      if(room.straightLegs&&room.straightLegs.includes(q+1)){const pts=[[ea[0],ea[1]],[eb[0],eb[1]]],len=Math.hypot(eb[0]-ea[0],eb[1]-ea[1]);
-        for(let u=0;u<=len;u+=CG/2){const x=ea[0]+(eb[0]-ea[0])*u/len,z=ea[1]+(eb[1]-ea[1])*u/len;used[cellOf(x,z)]=1;reserve(x,z,0.3)}
+      // (a leg laid under a floor, such as Match Maker Hall's: through its corner points, into the solid podium on one side
+      // and out the other. it is laid at ground level, as if the floors above it were not there, and its glow keeps to the
+      // ground too, so all of it under the floor stays inside the stone)
+      if(room.underLegs&&room.underLegs[q+1]){const pts=underPts(q+1),und=platforms.filter(p=>p.under),was=und.map(p=>p.t==='ramp'?[p.hA,p.hB]:[p.h]);
+        und.forEach(p=>{if(p.t==='ramp')p.hA=p.hB=0;else p.h=0});const L2=cable(pts);und.forEach((p,i)=>{if(p.t==='ramp'){p.hA=was[i][0];p.hB=was[i][1]}else p.h=was[i][0]});
+        pts.p3=pts.map(v=>[v[0],v[1],0.035]);legs.push(L2);legPts.push(pts);legLv.push(0);legCells.push(null);continue}
+      // (a leg the place strings across water, such as Odd and Even Pond's from the pier to the island: laid through the
+      // place's own corner points, every stretch square to the place, so the span over the water runs straight from a post
+      // on the one side to a post on the other. the cells under it are taken)
+      if(room.spanLegs&&room.spanLegs[q+1]){const pts=[[ea[0],ea[1]],...room.spanLegs[q+1].map(v=>[v[0],z0+v[1]]),[eb[0],eb[1]]];
+        for(let s=0;s<pts.length-1;s++){const A=pts[s],B=pts[s+1],len=Math.hypot(B[0]-A[0],B[1]-A[1]);
+          for(let u=0;u<=len;u+=CG/2){const x=A[0]+(B[0]-A[0])*u/(len||1),z=A[1]+(B[1]-A[1])*u/(len||1);used[cellOf(x,z)]=1;reserve(x,z,0.3)}}
         legs.push(spanCable(pts));legPts.push(pts);legLv.push(0);legCells.push(null);continue}
       // (a leg the place routes through waypoints: each stretch found on the grid if it can be, otherwise straight)
       if(room.legVia&&room.legVia[q+1]){const W=[ea,...room.legVia[q+1].map(v=>[v[0],z0+v[1],null]),eb];let all=[];
@@ -4592,11 +4808,11 @@ function layCables(){
       // re-route the previous cable around it
       if(lv===3&&q>0&&legCells[q-1]){legCells[q-1].forEach(k=>used[k]=0);const [c2,l2]=tryLeg(ea,eb,2);let ok=false;
         if(c2){c2.forEach(k=>used[k]=1);const [c1,l1]=tryLeg(E[q-1],E[q],2);
-          if(c1){c1.forEach(k=>used[k]=1);legs[q-1].forEach(m=>m.parent&&m.parent.remove(m));const p1=toPts(c1,[E[q-1][0],E[q-1][1]],[E[q][0],E[q][1]]);
+          if(c1){c1.forEach(k=>used[k]=1);legs[q-1].forEach(m=>m.parent&&m.parent.remove(m));const p1=toPts(c1,[E[q-1][0],E[q-1][1]],[E[q][0],E[q][1]],E[q-1][2],E[q][2]);
             legs[q-1]=spanCable(p1);legPts[q-1]=p1;legLv[q-1]=l1;legCells[q-1]=c1;cells=c2;lv=l2;ok=true}
           else c2.forEach(k=>used[k]=0)}
         if(!ok)legCells[q-1].forEach(k=>used[k]=1)}
-      let pts;if(cells){cells.forEach(k=>used[k]=1);pts=toPts(cells,[ea[0],ea[1]],[eb[0],eb[1]])}else pts=route([ea[0],ea[1]],[eb[0],eb[1]],'xz');
+      let pts;if(cells){cells.forEach(k=>used[k]=1);pts=toPts(cells,[ea[0],ea[1]],[eb[0],eb[1]],ea[2],eb[2])}else pts=route([ea[0],ea[1]],[eb[0],eb[1]],'xz');
       legs.push(spanCable(pts));legPts.push(pts);legLv.push(lv);legCells.push(cells);
       // keep scattered bushes and trees off the cable
       for(let s=0;s<pts.length-1;s++){const A=pts[s],B=pts[s+1],len=Math.hypot(B[0]-A[0],B[1]-A[1]);for(let u=0;u<=len;u+=1)reserve(A[0]+(B[0]-A[0])*u/(len||1),A[1]+(B[1]-A[1])*u/(len||1),0.3)}}
@@ -4619,7 +4835,12 @@ function scatterArea(zTop,zBot,o){
   for(let i=0;i<o.flowers;i++){const x=rx(-AW+0.8,AW-0.8),z=rnd(zBot+1,zTop-1);if(!isFree(x,z,-0.4)||inWater(x,z,0.3)||onWalk(x,z,0.65))continue;flowersAt(x,z,4,0.5)}
   for(let i=0;i<o.grass;i++){const x=rx(-AW+0.5,AW-0.5),z=rnd(zBot+0.5,zTop-0.5);if(!isFree(x,z,-0.6)||inWater(x,z,0.2)||onWalk(x,z,0.15))continue;INST.grass.push({x,y:groundAt(x,z),z,s:0.75+RS()*0.45,ry:RS()*6,c:pick(GRASSC)})}
 }
-ROOMS.forEach((room,r)=>scatterArea(z0s[r],z0s[r]-AREA,Object.assign({trees:24,bushes:46,rocks:22,flowers:220,grass:10000},room.scatter||{})));
+// (a place with ownScatter [seed, draws] has its planting drawn from a sequence of its own, and the island's sequence is
+// then moved on by the number of draws the place's planting used to take, so a change in that place's layout leaves the
+// planting everywhere else exactly as it was)
+ROOMS.forEach((room,r)=>{const own=room.ownScatter,keep=RSG;if(own)RSG=mulberry32(own[0]);
+  scatterArea(z0s[r],z0s[r]-AREA,Object.assign({trees:24,bushes:46,rocks:22,flowers:220,grass:10000},room.scatter||{}));
+  if(own){RSG=keep;for(let i=0;i<own[1];i++)RSG()}});
 CONN.forEach((o,i)=>{const gz=z0s[i]-AREA;scatterArea(gz,gz-GAP,Object.assign({trees:5,bushes:14,rocks:8,flowers:70,grass:3500},o.scatter||{}))});
 // finish meadow: no trees, bushes or rocks scattered in, so the way from the gate to the trophy stays clear
 scatterArea(zF0,zF0-FIN,{trees:0,bushes:0,rocks:0,flowers:160,grass:3500});
@@ -5056,8 +5277,12 @@ function rockGeo(ws,hs){const g=new THREE.SphereGeometry(0.5,ws,hs),p=g.attribut
  {let w=0;for(const o of INST.rock){if(!(o.w?false:inSolid(o.x,o.z,0.1)))INST.rock[w++]=o}INST.rock.length=w}
  TREES.slice().forEach(T=>{const bad=onPathS(T.x,T.z,0.35)||inSolid(T.x,T.z,-0.05);if(!bad)return;T.parts.forEach(([list,o])=>{const i=list.indexOf(o);if(i>=0)list.splice(i,1)});(T.extra||[]).forEach(m=>m.parent&&m.parent.remove(m));
    if(T.col){const i=colliders.indexOf(T.col);if(i>=0)colliders.splice(i,1)}const i=TREES.indexOf(T);if(i>=0)TREES.splice(i,1)})}
-{const q={};Object.values(INST).forEach(list=>list.forEach(o=>{if(o.w)return;const P=o.pc?PIECES.byId[o.pc]:pieceOfS(o.z);   // (o.pc: a plant that sits exactly on a boundary, such as on a hedge, stays with its piece)
-  S2W(o.x,o.z,P,q);o.x=q.x;o.z=q.z;o.y=(o.y||0)+P.y;o.ry=(o.ry||0)+P.phi;o.w=1}))}
+{const q={};Object.values(INST).forEach(list=>list.forEach(o=>{if(o.w)return;const P=o.pc?PIECES.byId[o.pc]:o.tpc?PIECES.byId[o.tpc]:pieceOfS(o.z);   // (o.pc: a plant that sits exactly on a boundary, such as on a hedge, stays with its piece; o.tpc: a tree's parts go with its trunk)
+  S2W(o.x,o.z,P,q);o.x=q.x;o.z=q.z;o.y=(o.y||0)+P.y;o.ry=(o.ry||0)+P.phi;o.w=1}))
+ // a tree that a path pushed out over the waterline, standing in the sea, is taken away whole
+ TREES.slice().forEach(T=>{const tr=T.parts.find(([l])=>l===INST.trunk);if(!tr||shoreDW(tr[1].x,tr[1].z)<=0)return;
+   T.parts.forEach(([list,o])=>{const i=list.indexOf(o);if(i>=0)list.splice(i,1)});(T.extra||[]).forEach(m=>m.parent&&m.parent.remove(m));
+   if(T.col){const i=colliders.indexOf(T.col);if(i>=0)colliders.splice(i,1)}const i=TREES.indexOf(T);if(i>=0)TREES.splice(i,1)})}
 const LODS=[];let lodScale=1;
 function buildLOD(levels,list,cs,tag){if(!list.length)return;cs=cs||40;
   levels.forEach(l=>{if(!l.geo.boundingSphere)l.geo.computeBoundingSphere()});
@@ -5167,6 +5392,7 @@ const OH={x0:-100,z0:ISL_S-10,nx:201,nz:Math.ceil(ISL_N+30-(ISL_S-10))+1,h:null}
 function buildOwlHeights(){const {nx,nz}=OH,h=OH.h=new Float32Array(nx*nz),bb=new THREE.Box3();
   const mark=(x0,x1,z0,z1,top)=>{const i0=Math.max(0,Math.floor(x0-OH.x0)),i1=Math.min(nx-1,Math.ceil(x1-OH.x0)),j0=Math.max(0,Math.floor(z0-OH.z0)),j1=Math.min(nz-1,Math.ceil(z1-OH.z0));
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*nx+i;if(top>h[k])h[k]=top}};
+  if(HALL.pose)HALL.pose(10,true);   // (Match Maker Hall as it stands when it has risen, so no owl flies into it then)
   scene.updateMatrixWorld(true);
   scene.traverse(o=>{if(!o.isMesh||o.isInstancedMesh)return;for(let a=o;a;a=a.parent)if(a.userData.noOwl)return;const g=o.geometry;if(!g||!g.attributes.position)return;
     if(!g.boundingBox)g.computeBoundingBox();bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);if(bb.isEmpty())return;
@@ -5176,6 +5402,7 @@ function buildOwlHeights(){const {nx,nz}=OH,h=OH.h=new Float32Array(nx*nz),bb=ne
     const P=g.attributes.position,I=g.index,M=o.matrixWorld,n=I?I.count:P.count,va=new THREE.Vector3(),vb=new THREE.Vector3(),vc=new THREE.Vector3();
     for(let t=0;t<n;t+=3){const ia=I?I.getX(t):t,ib=I?I.getX(t+1):t+1,ic=I?I.getX(t+2):t+2;va.fromBufferAttribute(P,ia).applyMatrix4(M);vb.fromBufferAttribute(P,ib).applyMatrix4(M);vc.fromBufferAttribute(P,ic).applyMatrix4(M);
       const top=Math.max(va.y,vb.y,vc.y);if(top<0.45)continue;mark(Math.min(va.x,vb.x,vc.x),Math.max(va.x,vb.x,vc.x),Math.min(va.z,vb.z,vc.z),Math.max(va.z,vb.z,vc.z),top)}});
+  if(HALL.pose)HALL.pose(0,true);
   INST.crown.forEach(c=>{const r=1.15*c.s;mark(c.x-r,c.x+r,c.z-r,c.z+r,c.y+r)});INST.pine.forEach(c=>{const r=1.6*c.s;mark(c.x-r,c.x+r,c.z-r,c.z+r,c.y+2.6*c.s)})}
 function ohAt(x,z,r){const i0=Math.max(0,Math.floor(x-r-OH.x0)),i1=Math.min(OH.nx-1,Math.ceil(x+r-OH.x0)),j0=Math.max(0,Math.floor(z-r-OH.z0)),j1=Math.min(OH.nz-1,Math.ceil(z+r-OH.z0));let m=0;
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const v=OH.h[j*OH.nx+i];if(v>m)m=v}return m}
@@ -6044,7 +6271,7 @@ KIOSKS.forEach((k,j)=>{const cocoa=k.kind==='cocoa',[sx,sz]=k.shop,sh=critterMes
   const m=new THREE.Mesh(partsGeo(P),new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.65}));m.castShadow=true;m.receiveShadow=true;scene.add(m);colCirc(cx,cz,0.3)}}
 // the mayor: a pet in a black top hat, a navy tailcoat with gold buttons, a red sash, a bow tie and a gold chain of office,
 // strolling about Match Maker Hall (it waves when you come near)
-{const zm=z0s[RI('match')];critter('puffle',0.5,zm-26.4,{x0:-3.4,x1:3.4,z0:zm-22.4,z1:zm-30.2},1,false,'mayor')}
+{const zm=z0s[RI('match')];critter('puffle',0.5,zm-26.4,{x0:-3.4,x1:3.4,z0:zm-22.4,z1:zm-29.9},1,false,'mayor')}
 // the king and one of his guards stroll round the well in the castle courtyard
 {const zc=z0s[RI('castle')],a={x0:10.2,x1:17.8,z0:zc-54.2,z1:zc-61.8};critter('puffle',11.4,zc-55.6,a,1,false,'king',true);critter('drakelet',16.6,zc-60.4,a,1,false,'knight front',true)}
 // Snowflake Hollow: two pets having a snowball fight between the cocoa stall and the 7th puzzle, one by the snowball stack
@@ -7384,12 +7611,201 @@ function towerBody(id,grp,H,k,bd,fd){const S=TSTYLE[id]||TSTYLE.castle,y0=0.9,y1
   else if(id==='match'){   // stone bands in the brick and a striped awning skirt (it stands inside the market's clock tower)
     for(let y=y0+2.2;y<y1-0.5;y+=3.4)mesh(new _G.Cyl(rAt(y)+0.05,rAt(y)+0.05,0.2,20),0xd9cfb8,0,y,0,grp);
     const aw=new THREE.Mesh(new _G.Cone(1.1*k,0.6,16,1,true),new THREE.MeshStandardMaterial({map:stripeFlat(0xd8352a,8),side:THREE.DoubleSide,roughness:0.85}));aw.position.set(0,H-0.75,0);grp.add(aw)}
-  else if(id==='beach'){   // a lighthouse: a gallery with a railing under the top, and a lifebuoy and a coil of rope at the foot
+  else if(id==='beach'){   // (its receiver) a little lighthouse: a gallery with a railing under the top, and a lifebuoy and a coil of rope at the foot
     mesh(new _G.Cyl(1.05*k,1.05*k,0.08,24),0x3a3d42,0,H-0.56,0,grp);around(14,0).forEach(([a,c,s])=>mesh(new _G.Cyl(0.02,0.02,0.6,5),0x3a3d42,c*1.0*k,H-0.25,s*1.0*k,grp));
     mesh(new _G.Tor(1.0*k,0.025,6,36),0x3a3d42,0,H+0.05,0,grp).rotation.x=Math.PI/2;
     const fx=fd[0],fz=fd[1],lb=mesh(new _G.Tor(0.3,0.08,10,24),new THREE.MeshStandardMaterial({map:stripeFlat(0xd8352a,4),roughness:0.6}),fx*1.02,0.85,fz*1.02,grp);lb.rotation.y=Math.atan2(fx,fz);
     const rc=mesh(new _G.Tor(0.32,0.07,8,24),0xd8c49a,-fz*1.5,0.08,fx*1.5,grp);rc.rotation.x=Math.PI/2;mesh(new _G.Tor(0.22,0.07,8,20),0xd8c49a,-fz*1.5,0.2,fx*1.5,grp).rotation.x=Math.PI/2}
   return{y0,y1,sh,rAt:id==='glass'?(y=>glassSR(y,H,k)-0.02):rAt}}
+// ---- Number Bond Beach's laser tower is its lighthouse, out on its rocks in the sea (see lighthouse in buildBeach): striped red and
+// white, with a door and arched windows, a gallery with a railing, a glazed lantern (its turning Fresnel lens is the laser's
+// lens), a red cap and a lightning rod. its lamp rings sit where the stripes meet. Hl is the gallery's height
+function lighthouseBody(grp,Hl,wu){const R=y=>1.5-(y-1)/(Hl-1)*0.5,aw=Math.atan2(wu[0],wu[1]);
+  mesh(new _G.Cyl(2.3,2.7,1.0,48),0xb9ad96,0,0.5,0,grp);mesh(new _G.Cyl(2.36,2.36,0.08,48),0xa89c86,0,1.0,0,grp);
+  for(let k=0;k<5;k++){const y0=1+k*(Hl-1)/5,y1=y0+(Hl-1)/5;mesh(lathe([[R(y0),y0],[R(y1),y1]],64),k%2?0xfffaf0:0xd8352a,0,0,0,grp)}
+  mesh(new _G.Cyl(1.55,1.4,0.2,48),0x2b3a42,0,Hl+0.1,0,grp);mesh(new _G.Tor(1.5,0.03,8,64),0x2b3a42,0,Hl+0.75,0,grp).rotation.x=Math.PI/2;
+  for(let k=0;k<16;k++){const a=k/16*Math.PI*2;mesh(new _G.Cyl(0.02,0.02,0.65,8),0x2b3a42,Math.cos(a)*1.5,Hl+0.5,Math.sin(a)*1.5,grp)}
+  // (the lantern's sill, head ring and eight bars; its glass and the lens inside are added with the moving parts)
+  mesh(new _G.Cyl(0.86,0.86,0.12,32),0x2b3a42,0,Hl+0.26,0,grp);mesh(new _G.Cyl(0.86,0.86,0.1,32),0x2b3a42,0,Hl+1.38,0,grp);
+  for(let k=0;k<8;k++){const a=k/8*Math.PI*2;mesh(new _G.Cyl(0.035,0.035,1.06,8),0x2b3a42,Math.cos(a)*0.78,Hl+0.85,Math.sin(a)*0.78,grp)}
+  mesh(lathe([[0.9,0],[0.85,0.25],[0.6,0.55],[0.25,0.75],[0,0.8]],48,24),0xd8352a,0,Hl+1.43,0,grp);mesh(new _G.Sph(0.12,16,12),matBrass,0,Hl+2.3,0,grp);
+  mesh(new _G.Cyl(0.016,0.024,0.95,6),matBrass,0,Hl+2.85,0,grp);mesh(new _G.Cone(0.04,0.16,8),matBrass,0,Hl+3.4,0,grp);
+  // (a door at the foot on the shore side, with a stone step, and arched windows up the shaft: two over the door, one to the sea)
+  const fw=new THREE.Group();fw.rotation.y=aw;grp.add(fw);
+  {const r0=R(1.7);blk(0.86,1.25,0.14,0,1.66,r0-0.02,0x5a3a24,fw);const ag=new THREE.CylinderGeometry(0.43,0.43,0.14,24,1,false,Math.PI/2,Math.PI);ag.rotateX(Math.PI/2);mesh(ag,0x5a3a24,0,2.28,r0-0.02,fw);
+   blk(0.06,0.06,0.04,0.28,1.75,r0+0.07,matBrass,fw);blk(1.16,0.12,0.5,0,1.1,r0+0.22,0xa89c86,fw)}
+  [[0.34,0],[0.62,0],[0.48,Math.PI]].forEach(([f,a])=>{const y=1+(Hl-1)*f,w=new THREE.Group();w.rotation.y=aw+a;grp.add(w);const wg=new THREE.Group();wg.position.z=R(y)+0.01;w.add(wg);archWindow(wg,y,0.4,0.6,true)});
+  // (a Fresnel lens: a barrel of glass prisms, ridged band over band)
+  const lp=[[0,-0.47]];for(let i=0;i<9;i++){const y=-0.43+0.86*i/9,h=0.86/9,b=0.31+0.07*Math.sin(Math.PI*(i+0.5)/9);lp.push([b,y],[b+0.06,y+h*0.7],[b+0.01,y+h])}lp.push([0,0.47]);
+  const ringYs=[1.4];for(let k=1;k<5;k++)ringYs.push(1+k*(Hl-1)/5);ringYs.push(Hl-0.35);
+  return{y0:1,y1:Hl,rAt:R,ringYs,lensG:lathe(lp,24)}}
+// ---- the lighthouse's storm. before Number Bond Beach is finished its lamp is out (at night it only sputters), a sea mist hangs round
+// it and its foghorn sounds now and then. when it charges: the foghorn sounds twice; the wind gets up and blows the mist away;
+// a storm cloud gathers over it and the daylight darkens; rain sweeps in off the sea; waves throw spray up its rocks; its
+// beams wake and sweep round faster and faster; lightning strikes its rod (and the sea); rings of light run out over the
+// water, faster and faster; and at the last moment the beams swing round and stop, pointing at the hill, and the laser fires
+// from the lens with a flash, a last great strike and a ring that races away across the sea. then the storm breaks up, the
+// rain stops and the sun comes back; by day a double rainbow stands over the sea behind it; and at night it sweeps the sea
+// as a lighthouse should. g is the tower's group (at the lighthouse's foot, at sea level), Hl its gallery's height
+let LHTEX=null;
+function lighthouseFx(Tw,g,Hl,wu,bd){
+  const LYc=Hl+0.8,ROD=Hl+3.45,col=lin(Tw.col),sm=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)},R=mulberry32(4242),P=PIECES.byId['r'+Tw.r];
+  if(!LHTEX)LHTEX={
+    puff:canvasTex(128,128,(c,w,h)=>{c.clearRect(0,0,w,h);const r=mulberry32(91);for(let i=0;i<26;i++){const x=34+r()*60,y=34+r()*60,s=14+r()*26,gr=c.createRadialGradient(x,y,0,x,y,s);
+      gr.addColorStop(0,'rgba(255,255,255,0.32)');gr.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=gr;c.fillRect(0,0,w,h)}}),
+    bolt:canvasTex(64,4,(c,w,h)=>{const gr=c.createLinearGradient(0,0,w,0);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(0.35,'rgba(200,215,255,0.5)');gr.addColorStop(0.5,'rgba(255,255,255,1)');
+      gr.addColorStop(0.65,'rgba(200,215,255,0.5)');gr.addColorStop(1,'rgba(255,255,255,0)');c.clearRect(0,0,w,h);c.fillStyle=gr;c.fillRect(0,0,w,h)})};
+  const add=(o,ro)=>{if(ro!=null)o.renderOrder=ro;g.add(o);return o},local=(x,z,y)=>{const q=S2W(x,z,P,{});return new THREE.Vector3(q.x-g.position.x,y,q.z-g.position.z)};
+  // -- the lantern's glass, and the lamp at the heart of the lens
+  {const gl=new THREE.Mesh(new _G.Cyl(0.76,0.76,1.06,40,1,true),new THREE.MeshStandardMaterial({color:lin(0xe8f4f8),transparent:true,opacity:0.22,roughness:0.04,metalness:0.2,envMap:skyCube,envMapIntensity:1.4,depthWrite:false,side:THREE.DoubleSide}));
+   gl.position.y=LYc+0.05;add(gl,4)}
+  const bulbM=new THREE.MeshBasicMaterial({color:new THREE.Color(0.25,0.24,0.2),toneMapped:false});add(new THREE.Mesh(new _G.Sph(0.12,16,12),bulbM)).position.y=LYc;
+  // -- the beams: two cones of faint light from the lamp, sweeping round (from the old lighthouse)
+  const beam=new THREE.Group();beam.position.y=LYc;g.add(beam);
+  const bm=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{col:{value:new THREE.Color(0xfff0cc)},k:{value:0}},toneMapped:false,fog:false,
+    vertexShader:'varying vec3 vP;varying vec3 vN;varying vec3 vV;void main(){vP=position;vec4 mv=modelViewMatrix*vec4(position,1.0);vV=-mv.xyz;vN=normalMatrix*normal;gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'uniform vec3 col;uniform float k;varying vec3 vP;varying vec3 vN;varying vec3 vV;void main(){float d=clamp(length(vP)/26.0,0.0,1.0);float e=abs(dot(normalize(vN),normalize(vV)));float a=0.3*k*pow(1.0-d,1.5)*pow(e,1.6);gl_FragColor=vec4(col*a,1.0);}'});
+  [1,-1].forEach(sd=>{const cg=new _G.Cone(2.6,26,32,1,true);cg.rotateZ(sd*Math.PI/2);cg.translate(sd*13,0,0);beam.add(new THREE.Mesh(cg,bm))});beam.visible=false;
+  const lg=new THREE.Sprite(new THREE.SpriteMaterial({map:LAMPGLOW.map,color:0xfff2cc,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,fog:false,opacity:0}));lg.position.y=LYc;lg.scale.set(4,4,1);add(lg);
+  const WARM=new THREE.Color(0xfff0cc),BCOL=new THREE.Color(Tw.col);
+  // -- the cable: up a post on the shore, then out over the sea on two poles standing in the water, and down onto the
+  // lighthouse's foot to the box there (it lights with the last panel's cable)
+  {const sx=Tw.shore[0],z=Tw.shore[1],xr=Tw.x-2.34,xs=[sx+(xr-sx)/3,sx+(xr-sx)*2/3],segs=[],W=0x6a4a2e,cab=[];
+   const post=local(sx,z,0),P1=local(xs[0],z,0),P2=local(xs[1],z,0),rim=local(xr,z,1.075),sd=new THREE.Vector3(wu[1],0,-wu[0]);
+   mesh(new _G.Cyl(0.075,0.09,2.1,10),W,post.x,1.05,post.z,g).castShadow=true;mesh(new _G.Cone(0.11,0.12,10),0x5a3c24,post.x,2.16,post.z,g);
+   const ox=wu[0]*0.11,oz=wu[1]*0.11;cab.push(mesh(new _G.Cyl(0.035,0.035,2.0,6),matCableOff,post.x-ox,1.0,post.z-oz,g));
+   [P1,P2].forEach(p=>{mesh(new _G.Cyl(0.12,0.15,4.6,10),W,p.x,0.2,p.z,g).castShadow=true;mesh(new _G.Cyl(0.16,0.17,0.4,10),0x3e4a3c,p.x,SEA_Y+0.08,p.z,g);
+     const arm=blk(1.0,0.1,0.1,p.x,2.3,p.z,0x5a3c24,g);arm.rotation.y=Math.atan2(wu[0],wu[1]);mesh(new _G.Cone(0.15,0.14,10),0x5a3c24,p.x,2.57,p.z,g);
+     mesh(new _G.Cyl(0.05,0.06,0.14,8),0xf4f1ea,p.x,2.42,p.z,g)});
+   const A=new THREE.Vector3(post.x-ox,2.0,post.z-oz),B=P1.clone().setY(2.49),C=P2.clone().setY(2.49);
+   const sag=(a,b,s)=>{const pts=[];for(let j=0;j<=14;j++){const u=j/14;pts.push(a.clone().lerp(b,u).add(new THREE.Vector3(0,-s*4*u*(1-u),0)))}return pts};
+   [[A,B,0.32],[B,C,0.3],[C,rim,0.22]].forEach(([a,b,s])=>{const m=mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sag(a,b,s)),28,0.035,6,false),matCableOff,0,0,0,g);m.castShadow=true;cab.push(m)});
+   const jd=Tw.lhBox,box=new THREE.Vector3(jd[0]*2.0,1.075,jd[1]*2.0),v=box.clone().sub(rim),run=mesh(new _G.Cyl(0.035,0.035,v.length(),6),matCableOff,(rim.x+box.x)/2,1.075,(rim.z+box.z)/2,g);
+   run.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());cab.push(run);
+   const L=ROOMS[Tw.r].list,lp=L[L.length-1];if(lp&&lp.cables)lp.cables.push(...cab)}
+  // -- the sea mist round it, before
+  const mistM=new THREE.SpriteMaterial({map:LHTEX.puff,color:0xffffff,transparent:true,depthWrite:false,opacity:0.45,fog:true}),MS=[];
+  for(let i=0;i<18;i++){const s=new THREE.Sprite(mistM),a=i/18*Math.PI*2+R()*0.3,r=3.5+R()*13;s.scale.set(8+R()*7,2.6+R()*2,1);add(s,3);MS.push({s,a,r,y:0.9+R()*1.4,w:(R()-0.5)*0.06})}
+  // -- the storm cloud: puffs that swell out of nothing over it, a little towards the shore, and swirl slowly
+  const cloud=new THREE.Group();cloud.position.set(wu[0]*7,23,wu[1]*7);g.add(cloud);cloud.visible=false;
+  const cloudM=new THREE.MeshLambertMaterial({color:lin(0x6d7884),emissive:new THREE.Color(0,0,0),transparent:true,fog:false}),cgeo=new _G.Sph(1,18,12),CL=[];
+  for(let i=0;i<20;i++){const a=R()*Math.PI*2,rr=Math.sqrt(R()),px=Math.cos(a)*rr*17,pz=Math.sin(a)*rr*12,s=3.4+R()*3.4,m=new THREE.Mesh(cgeo,cloudM);
+    m.position.set(px,R()*3-(rr*2),pz);cloud.add(m);CL.push({m,p:m.position.clone(),s,d:R()*2.6,sy:0.5+R()*0.15})}
+  // -- rain, round wherever you are, slanting in off the sea
+  const NRn=900,rp=new Float32Array(NRn*6),rd=new Float32Array(NRn*3),rgeo=new THREE.BufferGeometry();rgeo.setAttribute('position',new THREE.BufferAttribute(rp,3));
+  const rainM=new THREE.LineBasicMaterial({color:lin(0xc6d2db),transparent:true,opacity:0,depthWrite:false}),rain=add(new THREE.LineSegments(rgeo,rainM));rain.frustumCulled=false;rain.visible=false;
+  let rainInit=false;const RB=22,RV=[wu[0]*4.5,-19,wu[1]*4.5];
+  // -- spray thrown up its rocks by the waves
+  const NSp=240,spp=new Float32Array(NSp*3).fill(-100),spv=new Float32Array(NSp*3),spl=new Float32Array(NSp),sgeo=new THREE.BufferGeometry();sgeo.setAttribute('position',new THREE.BufferAttribute(spp,3));
+  const sprayM=new THREE.PointsMaterial({map:LHTEX.puff,color:0xffffff,size:0.7,transparent:true,depthWrite:false,opacity:0.55}),spray=add(new THREE.Points(sgeo,sprayM),3);spray.frustumCulled=false;
+  let spI=0,spAcc=0;const spawn=(boost)=>{const i=spI;spI=(spI+1)%NSp;const a=R()*Math.PI*2,r=2.8+R()*0.6,o=i*3;spp[o]=Math.cos(a)*r;spp[o+1]=SEA_Y+0.25;spp[o+2]=Math.sin(a)*r;
+    const up=(2.2+R()*3.8)*boost,out=0.6+R()*1.8;spv[o]=Math.cos(a)*out;spv[o+1]=up;spv[o+2]=Math.sin(a)*out;spl[i]=0.9+R()*0.7};
+  // -- rings of light running out over the sea, and the great ring when it fires
+  const RG=new THREE.RingGeometry(0.93,1,96);RG.rotateX(-Math.PI/2);
+  const ringMat=()=>new THREE.MeshBasicMaterial({color:col.clone(),transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
+  const rings=[0,1,2,3,4,5].map(()=>{const m=add(new THREE.Mesh(RG,ringMat()),2);m.position.y=SEA_Y+0.07;m.visible=false;return{m,u:-1}});
+  const shock=add(new THREE.Mesh(new THREE.RingGeometry(0.86,1,128).rotateX(-Math.PI/2),ringMat()),2);shock.position.y=SEA_Y+0.09;shock.visible=false;
+  const flashS=new THREE.Sprite(new THREE.SpriteMaterial({map:LAMPGLOW.map,color:col.clone().lerp(new THREE.Color(1,1,1),0.5),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,fog:false,opacity:0}));
+  flashS.position.y=LYc;flashS.visible=false;add(flashS,6);
+  // -- lightning: a jagged ribbon of light (with a fork or two) from the cloud's underside to the rod or the sea
+  const boltM=new THREE.MeshBasicMaterial({color:new THREE.Color(2.2,2.35,2.8),map:LHTEX.bolt,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false,side:THREE.DoubleSide});
+  const bolt=add(new THREE.Mesh(new THREE.BufferGeometry(),boltM),7);bolt.visible=false;bolt.frustumCulled=false;
+  const _c=new THREE.Vector3(),_d=new THREE.Vector3(),_s=new THREE.Vector3();
+  const makeBolt=(from,to,big)=>{const pos=[],uv=[],idx=[];_c.copy(camera.position).sub(g.position);
+    const strand=(a,b,n,w,jit)=>{const pts=[];for(let i=0;i<=n;i++){const u=i/n,p=a.clone().lerp(b,u);if(i>0&&i<n){p.x+=(R()-0.5)*jit;p.z+=(R()-0.5)*jit;p.y+=(R()-0.5)*jit*0.3}pts.push(p)}
+      const b0=pos.length/3;pts.forEach((p,i)=>{_d.copy(pts[Math.min(n,i+1)]).sub(pts[Math.max(0,i-1)]).normalize();_s.copy(_c).sub(p).cross(_d).normalize().multiplyScalar(w*(1-0.5*i/n));
+        pos.push(p.x+_s.x,p.y+_s.y,p.z+_s.z,p.x-_s.x,p.y-_s.y,p.z-_s.z);uv.push(0,i/n,1,i/n);if(i<n){const q=b0+i*2;idx.push(q,q+1,q+2,q+1,q+3,q+2)}});return pts};
+    const main=strand(from,to,16,big?0.42:0.3,big?3.2:2.4);
+    for(let f=0;f<(big?3:1+Math.floor(R()*2));f++){const s=main[3+Math.floor(R()*9)],e=s.clone().add(new THREE.Vector3((R()-0.5)*9,-(3+R()*6),(R()-0.5)*9));strand(s,e,8,0.16,1.6)}
+    bolt.geometry.dispose();const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));bg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));bg.setIndex(idx);bolt.geometry=bg};
+  // -- a double rainbow over the sea behind it, by day, once it is lit
+  const rbMat=(r0,r1,rev,k)=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,fog:false,side:THREE.DoubleSide,uniforms:{a:{value:0}},
+    vertexShader:'varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'uniform float a;varying vec2 vP;vec3 hue(float h){return clamp(abs(mod(h*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0,0.0,1.0);}void main(){float u=(length(vP)-'+r0.toFixed(2)+')/'+(r1-r0).toFixed(2)+';if(u<0.0||u>1.0)discard;'+
+      'float e=smoothstep(0.0,0.2,u)*smoothstep(1.0,0.8,u)*smoothstep(2.0,16.0,vP.y);vec3 c=hue(0.76*('+(rev?'u':'1.0-u')+'));gl_FragColor=vec4(c*e*a*'+k.toFixed(2)+',1.0);}'});
+  const rbG=new THREE.Group();{const c=local(Tw.x+46,Tw.z,SEA_Y-5);rbG.position.copy(c);rbG.rotation.y=Math.atan2(wu[0],wu[1])}g.add(rbG);rbG.visible=false;
+  const rbs=[[38,41.6,0,0.5],[45.5,48,1,0.2]].map(([r0,r1,rev,k])=>{const m=new THREE.Mesh(new THREE.RingGeometry(r0,r1,160,1,0,Math.PI),rbMat(r0,r1,rev,k));m.renderOrder=1;rbG.add(m);return m});
+  // -- sounds: the foghorn, thunder and the rain
+  const foghorn=v=>{if(!AC||!AMB.ready||muted||v<0.01)return;const t=AC.currentTime+0.02,o=shotOut(v,towerPan(Tw)),lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=480;lp.Q.value=2.2;lp.connect(o);
+    [[86,0.5],[86.7,0.45],[129.5,0.22]].forEach(([f,a])=>{const os=AC.createOscillator(),gg=AC.createGain();os.type='sawtooth';os.frequency.setValueAtTime(f,t);os.frequency.setValueAtTime(f,t+2.3);os.frequency.exponentialRampToValueAtTime(f*0.82,t+2.9);
+      gg.gain.setValueAtTime(0.0001,t);gg.gain.exponentialRampToValueAtTime(a,t+0.4);gg.gain.setValueAtTime(a,t+2.3);gg.gain.exponentialRampToValueAtTime(0.0001,t+3.0);os.connect(gg);gg.connect(lp);os.start(t);os.stop(t+3.1)})};
+  const thunder=(v,delay,big)=>{if(!AC||!AMB.ready||muted||v<0.01)return;const t=AC.currentTime+0.02+delay,o=shotOut(v,towerPan(Tw));hiss(o,t,big?0.5:0.3,'highpass',1300,0.7,big?0.8:0.5);
+    const s=AC.createBufferSource();s.buffer=AMB.noise;s.loop=true;const b=AC.createBiquadFilter();b.type='lowpass';b.frequency.setValueAtTime(800,t);b.frequency.exponentialRampToValueAtTime(100,t+2.6);const gg=AC.createGain();
+    gg.gain.setValueAtTime(0.0001,t);gg.gain.exponentialRampToValueAtTime(big?1.7:1.1,t+0.07);gg.gain.exponentialRampToValueAtTime(0.35,t+1.0);gg.gain.exponentialRampToValueAtTime(0.0001,t+(big?4.6:3.3));
+    s.connect(b);b.connect(gg);gg.connect(o);s.start(t,Math.random()*1.5);s.stop(t+4.8)};
+  let rainSnd=null,rainQuiet=0;
+  const rainLevel=v=>{if(!AC||!AMB.ready)return;if(!rainSnd){if(v<0.003)return;const s=AC.createBufferSource();s.buffer=AMB.noise;s.loop=true;const b=AC.createBiquadFilter();b.type='bandpass';b.frequency.value=2300;b.Q.value=0.55;
+      const gg=AC.createGain();gg.gain.value=0;s.connect(b);b.connect(gg);gg.connect(AMB.out);s.start();rainSnd={s,gg}}
+    rainSnd.gg.gain.setTargetAtTime(muted?0:v,AC.currentTime,0.25);if(v<0.003){if((rainQuiet+=1/60)>4){rainSnd.s.stop();rainSnd=null;rainQuiet=0}}else rainQuiet=0};
+  // -- the light, fog and sky darken under the storm, near it (and flash with the lightning)
+  const STC=new THREE.Color(0x5d6670),STT=new THREE.Color(0x3d4650),CLC=lin(0x59626c);
+  let prev=0,aft=99,horn=14,horn2=-1,strikeT=0,ringT=0,ang=0,brake=null,flash=0,boltT=0,lastT=0;
+  const strike=(big)=>{const toRod=big||R()<0.68,from=new THREE.Vector3(cloud.position.x+(R()-0.5)*10,19.5,cloud.position.z+(R()-0.5)*8);
+    const to=toRod?new THREE.Vector3(0,ROD,0):(()=>{const a=R()*Math.PI*2,r=9+R()*18;return new THREE.Vector3(Math.cos(a)*r,SEA_Y,Math.sin(a)*r)})();
+    makeBolt(from,to,big);bolt.visible=true;boltT=big?0.4:0.26;flash=1;
+    const d=Math.hypot(camera.position.x-g.position.x-to.x,camera.position.z-g.position.z-to.z);thunder((big?0.5:0.34)*Math.pow(Math.max(0,1-d/220),1.2),Math.min(2,d/343),big)};
+  return{strike,set(T,ct,t,dt){const st=T.st;
+    if(st!==prev){if(prev===0&&st===1){const v=0.24*Math.pow(Math.max(0,1-Math.hypot(camera.position.x-g.position.x,camera.position.z-g.position.z)/160),1.1);foghorn(v);horn2=3.3;horn=40}
+      if(prev===1&&st>=2){aft=0;strike(true);shock.visible=true;shock.userData.u=0;flashS.visible=true;flashS.userData.u=0;for(let i=0;i<150;i++)spawn(1.9)}
+      else if(st===3&&prev===0)aft=99;if(st===0){aft=99;brake=null}
+      prev=st}
+    if(st>=2)aft+=dt;
+    const dC=Math.hypot(camera.position.x-g.position.x,camera.position.z-g.position.z),prox=1-sm((dC-75)/70),night=DAY.night,dayK=sm((DAY.s-0.02)/0.15);
+    const S=st===1?sm(ct/2.6):st>=2?1-sm(aft/4.5):0;
+    // the foghorn: now and then before, near; twice as it starts to charge
+    if(horn2>0&&(horn2-=dt)<=0){foghorn(0.22*Math.pow(Math.max(0,1-dC/160),1.1));horn2=-1}
+    if(st===0&&started&&!MENU.open&&(horn-=dt)<=0){horn=34+R()*14;if(dC<110)foghorn(0.11*Math.pow(1-dC/110,1.2))}
+    // mist: there before; blown away towards the shore as the wind gets up
+    const M=st===0?1:st===1?1-sm((ct-0.4)/3.4):0;
+    if(M>0.003){mistM.opacity=0.42*M;mistM.color.copy(scene.fog.color).lerp(WARM,0.25*(1-night));const blow=(1-M)*16;
+      MS.forEach(o=>{o.a+=o.w*dt;o.s.position.set(Math.cos(o.a)*o.r+wu[0]*blow,o.y+(1-M)*1.5,Math.sin(o.a)*o.r+wu[1]*blow);o.s.visible=true})}else if(MS[0].s.visible)MS.forEach(o=>o.s.visible=false);
+    // the beams and the lamp
+    let bk=0,nw=1,lgo=0,bulb=0;
+    if(st===0){const fl=Math.max(0,Math.sin(t*13.7)*Math.sin(t*5.3+1.7)*Math.sin(t*2.1));lgo=night*0.35*fl;bulb=0.15+0.85*fl*night}
+    else if(st===1){const w=0.8+9.5*sm((ct-2)/6.5);bk=sm((ct-1.8)/2.6)*(1.2+night*1.2);lgo=0.25+0.65*sm((ct-1.8)/3);bulb=1;
+      if(ct<8.6){ang+=w*dt;brake=null}
+      else{if(!brake){const Tb=1.4*CHARGE/10,th=Math.atan2(-bd[1],bd[0]),aim=ang+w*Tb*0.5;brake={a0:ang,tgt:th+Math.ceil((aim-th)/Math.PI)*Math.PI,Tb,u:0}}
+        brake.u=Math.min(1,brake.u+dt/brake.Tb);ang=brake.a0+(brake.tgt-brake.a0)*(1-(1-brake.u)*(1-brake.u))}
+      bm.uniforms.col.value.copy(WARM).lerp(BCOL,0.6*sm((ct-5)/4))}
+    else{const on=sstep(-0.01,-0.05,DAY.s);if(aft<1.2){bk=2.4*(1-sm(aft/0.7));nw=1-0.85*sm(aft/0.6)}else{bk=on*(1+night*1.4)*sm((aft-1.5)/2);ang+=dt*0.8;bm.uniforms.col.value.copy(WARM)}
+      lgo=Math.max(on*0.9,aft<1.5?1-sm((aft-0.3)/1.2):0);bulb=0.4+0.6*Math.max(on,1-sm(aft/2))}
+    beam.visible=bk>0.01;bm.uniforms.k.value=bk;beam.rotation.y=ang;beam.scale.set(1,nw,nw);if(T.lens)T.lens.rotation.y=ang;
+    lg.material.opacity=Math.min(1,lgo+flash*0.6);lg.scale.setScalar(3.5+night*3+flash*3);bulbM.color.setRGB(0.25+2.6*bulb,0.24+2.4*bulb,0.2+1.9*bulb);
+    // the cloud: gathers over the first part of the charge; breaks up and drifts away once it has fired
+    const gone=st===0||(st>=2&&aft>4.6);cloud.visible=!gone&&(st>=2||ct>0.5);
+    if(cloud.visible){const e=st>=2?sm(aft/3.8):0;cloud.rotation.y+=dt*(0.04+0.22*S);cloudM.opacity=1-e;
+      CL.forEach(o=>{const gr=st>=2?1:sm((ct-0.6-o.d)/2.6),s=o.s*(0.12+0.88*gr)*(1+0.6*e);o.m.scale.set(s*1.2,s*o.sy,s);o.m.position.set(o.p.x*(1+0.9*e),o.p.y+4*e,o.p.z*(1+0.9*e));o.m.visible=gr>0.002})}
+    // lightning, faster and faster through the second half of the charge
+    if(st===1&&ct>3.8&&ct<9.85){if((strikeT-=dt)<=0){strike(false);strikeT=(2.4-1.9*sm((ct-3.8)/5.5))*(0.6+0.8*R())}}
+    if(boltT>0){boltT-=dt;const ph=boltT*40;bolt.visible=boltT>0&&(Math.sin(ph)>-0.35);if(boltT<=0)bolt.visible=false}
+    flash=Math.max(0,flash-dt*(bolt.visible?1.5:7));cloudM.emissive.setRGB(0.03+0.5*flash,0.035+0.55*flash,0.045+0.7*flash);
+    if(st!==0)T.lensM.emissiveIntensity+=flash*2.5;
+    // rain
+    const Rk=(st===1?sm((ct-2.8)/1.6):st>=2?1-sm(aft/1.3):0)*prox;rain.visible=Rk>0.004;
+    if(rain.visible){rainM.opacity=0.5*Rk;rainM.color.copy(scene.fog.color).lerp(WARM,0.4);const cx=camera.position.x-g.position.x,cy=camera.position.y-g.position.y,cz=camera.position.z-g.position.z;
+      if(!rainInit){rainInit=true;for(let i=0;i<NRn;i++){rd[i*3]=cx+(R()*2-1)*RB;rd[i*3+1]=cy-2+R()*18;rd[i*3+2]=cz+(R()*2-1)*RB}}
+      for(let i=0;i<NRn;i++){const o=i*3;let x=rd[o]+RV[0]*dt,y=rd[o+1]+RV[1]*dt,z=rd[o+2]+RV[2]*dt;if(y<cy-3){y+=18;x=cx+(R()*2-1)*RB;z=cz+(R()*2-1)*RB}
+        if(x-cx>RB)x-=2*RB;else if(x-cx<-RB)x+=2*RB;if(z-cz>RB)z-=2*RB;else if(z-cz<-RB)z+=2*RB;rd[o]=x;rd[o+1]=y;rd[o+2]=z;
+        const q=i*6;rp[q]=x;rp[q+1]=y;rp[q+2]=z;rp[q+3]=x-RV[0]*0.032;rp[q+4]=y-RV[1]*0.032;rp[q+5]=z-RV[2]*0.032}
+      rgeo.attributes.position.needsUpdate=true}
+    rainLevel(0.075*Rk);
+    // spray: a little now and then; a lot as the storm builds; a burst when it fires
+    {const rate=st===1?2.5+85*sm((ct-1.5)/6):3,boost=st===1?0.8+0.7*S:0.8;spAcc+=rate*dt;while(spAcc>=1){spAcc-=1;spawn(boost)}
+     let live=false;for(let i=0;i<NSp;i++){if(spl[i]<=0)continue;const o=i*3;spl[i]-=dt;spv[o+1]-=9.8*dt;spp[o]+=spv[o]*dt;spp[o+1]+=spv[o+1]*dt;spp[o+2]+=spv[o+2]*dt;
+       if(spl[i]<=0||spp[o+1]<SEA_Y){spl[i]=0;spp[o+1]=-100}else live=true}
+     spray.visible=live;if(live){sgeo.attributes.position.needsUpdate=true;sprayM.color.setScalar(0.3+0.6*(1-night))}}
+    // rings of light over the water, closer and closer together
+    if(st===1&&ct>4.5&&(ringT-=dt)<=0){ringT=2.0-1.4*sm((ct-4.5)/5);const r=rings.find(o=>o.u<0)||rings[0];r.u=0}
+    rings.forEach(o=>{if(o.u<0){o.m.visible=false;return}o.u+=dt/2.3;if(o.u>=1){o.u=-1;o.m.visible=false;return}const e=1-(1-o.u)*(1-o.u),r=2.9+15*e;o.m.scale.set(r,1,r);o.m.visible=true;
+      o.m.material.opacity=Math.pow(1-o.u,1.5)*(0.5+0.5*S)*(st===1?sm((ct-4.5)/1.5):1)});
+    if(shock.visible){const u=(shock.userData.u+=dt/3.2);if(u>=1)shock.visible=false;else{const r=3+72*(1-Math.pow(1-u,2.4));shock.scale.set(r,1,r);shock.material.opacity=Math.pow(1-u,1.6)*1.4;shock.material.color.copy(col).lerp(new THREE.Color(1,1,1),0.4*(1-u))}}
+    if(flashS.visible){const u=(flashS.userData.u+=dt);if(u>1.8)flashS.visible=false;else{const s=u<0.35?4+56*sm(u/0.35):60*(1+0.2*(u-0.35));flashS.scale.set(s,s,1);flashS.material.opacity=u<0.35?1:1-sm((u-0.35)/1.45)}}
+    // the double rainbow
+    const RBk=st===3?sm((aft-2.5)/5)*dayK:0;rbG.visible=RBk>0.003;if(rbG.visible){const a=RBk*(0.92+0.08*Math.sin(t*0.6));rbs.forEach(m=>m.material.uniforms.a.value=a)}
+    // the storm's gloom (and the lightning's flash) on the light, the fog and the sky near it
+    const K=S*prox,fk=flash*prox;
+    if(K>0.002||fk>0.002){sun.intensity*=1-0.6*K;hemi.intensity*=1-0.38*K+1.6*fk;scene.fog.color.lerp(STC,0.5*K);scene.background.copy(scene.fog.color);clouds.mat.color.lerp(CLC,0.65*K);clouds.mat.emissive.multiplyScalar(1-0.7*K);
+      const u=sky.material.uniforms;u.top.value.lerp(STT,0.62*K);u.bot.value.lerp(STC,0.5*K);u.gnd.value.lerp(STC,0.5*K);if(fk>0.002){u.bot.value.lerp(new THREE.Color(0.85,0.88,0.95),0.35*fk)}}}}}
 // the laser towers. each rises from the spot kept for it near its place's last panel, as tall as it must be for its beam to
 // reach its receiver at the foot of Meridian Hill without passing through anything on the way (a castle wall, a roof, a
 // tree, the cliffs), and never under 12 m, so it is easy to pick out from the ground. once the place is complete it charges
@@ -7439,6 +7855,7 @@ function towerExtras(Tw,g,H,k,bd,fd,lw,TG){const fx={};
     return{m,a0,ang:a0,r:R[i],y:r1+(r2-r1)*Y[i],w:Wd[i],s0:rank[i]*1.32}});
     fx.cyc={cols:C.map(c=>lin(c)),c:new THREE.Color()}}
   if(Tw.id==='match'&&Tw.bell){fx.bell=Object.assign(Tw.bell,{g,gy:g.position.y});g.position.y-=Tw.bell.D}   // (it rises with the bell tower's top: see below)
+  if(Tw.id==='match'&&HALL.set)fx.hall=HALL;   // (and Match Maker Hall rises with the charge: see buildHall3)
   if(Tw.id==='castle'&&Tw.sig&&SIGIL.mesh){const top=SIGIL.y0+3.85;fx.sig={drop:top-(Tw.sig.ys-0.85),low:-1,wx:Tw.sig.wx,wz:Tw.sig.wz,snd:false}}
   if(Tw.id==='times'&&TIMESHOUSE.hatch){const n=Math.max(4,Math.round((H-1.4)/2.4)),y2=1.8+((H-1.4)-1.7)/(n-1),yN=1.8+((H-1.4)-1.7);
     // four ribbons, each at its own height between the second ring and the top one and its own distance out, so they never meet
@@ -7642,19 +8059,38 @@ function towerExtras(Tw,g,H,k,bd,fd,lw,TG){const fx={};
        // side, edge on to it; alive: they open out to either side, 62 degrees from the stem, their tops facing up)
        const basis=(Y,ref)=>{const y=new THREE.Vector3(...Y).normalize(),z=new THREE.Vector3(...ref);z.addScaledVector(y,-z.dot(y)).normalize();return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y,z),y,z))};
        const A62=62*Math.PI/180,sa=Math.sin(A62),ca=Math.cos(A62);
-       const leaves=[[1,basis([-0.05,1,-0.15],[0,0,1]),basis([sa,ca,0.06],[-ca,sa,0])],[-1,basis([-0.75,1,-0.45],[1,0,0.5]),basis([-sa,ca,-0.06],[ca,sa,0])]].map(([sd,qd,qa])=>{
-         const pv=new THREE.Group();pv.position.x=sd*0.07;node.add(pv);const m=new THREE.Mesh(lg,leafM);m.castShadow=m.receiveShadow=true;pv.add(m);return {pv,m,qd,qa,sd}});
+       // (alive, each leaf gives in the wind on its own: it flaps and twists on its stalk as the gusts come and go, and the
+       // blade itself bends along its length and twists about its midrib, more and more towards its tip, with ripples
+       // running out along its edges. the blade is bent as it is drawn, its shadow too: per leaf, the wind's time, its
+       // strength (none while it is dead) and the leaf's own phase. returned: the bend (to be times u again), the twist,
+       // and the ripple and its slope along the leaf)
+       const FLEX='uniform float uT,uFx,uPh;\nfloat lfU(vec3 p){return clamp((p.y-'+PL.toFixed(3)+')/'+LL.toFixed(3)+',0.0,1.0);}\n'+
+         'vec4 lfW(vec3 p){float u=lfU(p),e=clamp(abs(p.x)/'+(LW/2).toFixed(3)+',0.0,1.0),wv=p.y*5.0-uT*6.5+uPh+sign(p.x)*1.4,rg=smoothstep(0.05,0.35,u)*uFx*0.045*e*e;\n'+
+         '  return vec4(uFx*(0.15*sin(uT*2.1+uPh)+0.05*sin(uT*4.9+uPh*1.7))*u,uFx*(0.2*sin(uT*1.7+uPh*0.6)+0.06*sin(uT*4.3+uPh*1.3))*u,rg*sin(wv),rg*5.0*cos(wv));}\n';
+       const flexMat=(M,U,depth)=>{M.customProgramCacheKey=()=>'twinLeaf'+(depth?'D':'');M.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+         sh.vertexShader=FLEX+sh.vertexShader.replace('#include <morphtarget_vertex>','#include <morphtarget_vertex>\n{vec4 w=lfW(position);float c=cos(w.y),s=sin(w.y);transformed.xz=vec2(transformed.x*c-transformed.z*s,transformed.x*s+transformed.z*c);transformed.z+=w.x*lfU(position)+w.z;}')
+           .replace('#include <morphnormal_vertex>','#include <morphnormal_vertex>\n{vec4 w=lfW(position);float c=cos(w.y),s=sin(w.y);objectNormal.y-=objectNormal.z*(2.0*w.x/'+LL.toFixed(3)+'+w.w);objectNormal.xz=vec2(objectNormal.x*c-objectNormal.z*s,objectNormal.x*s+objectNormal.z*c);}')};return M};
+       const leaves=[[1,basis([-0.05,1,-0.15],[0,0,1]),basis([sa,ca,0.06],[-ca,sa,0])],[-1,basis([-0.75,1,-0.45],[1,0,0.5]),basis([-sa,ca,-0.06],[ca,sa,0])]].map(([sd,qd,qa],k)=>{
+         const U={uT:{value:0},uFx:{value:0},uPh:{value:0.7+k*2.3}},mat=flexMat(leafM.clone(),U,false);
+         const pv=new THREE.Group();pv.position.x=sd*0.07;node.add(pv);const m=new THREE.Mesh(lg,mat);m.castShadow=m.receiveShadow=true;
+         m.customDepthMaterial=flexMat(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,morphTargets:true}),U,true);pv.add(m);return {pv,m,qd,qa,sd,mat,U}});
        // (between them, the bud of the plant's first true leaves, which only appears once it is alive)
        const bud=new THREE.Group();node.add(bud);{const bm2=new THREE.MeshStandardMaterial({color:lin(0x6fbf45),roughness:0.6});[1,-1].forEach(sd=>{const b=new THREE.Mesh(new _G.Sph(0.09,12,8),bm2);b.scale.set(0.45,1.3,0.8);b.position.set(sd*0.035,0.14,0);b.rotation.z=-sd*0.25;b.castShadow=true;bud.add(b)})}
        const SCOL=[lin(0x6b4a22),lin(0x4a8f30)],LCOL=[lin(0x7d5a2e),lin(0x4c9a35)];let lastTh=null,lastW=0;
        fx.twin={tw,node,leaves,lg,
          // (p: 0 dead, 1 alive; t: the time, for its sway once it is alive)
-         set:(p,t)=>{const alive=p>0.999,near=alive&&Math.hypot(WP.x-gx,WP.z-gz)<160,wob=near?0.035*Math.sin(t*1.25)+0.015*Math.sin(t*2.9):0,th=Math.PI-(Math.PI+0.12)*p;
+         // (the wind up there: a breeze that never drops, with gusts every few seconds. it takes hold as the leaves open the
+         // last of the way, and only while you are near enough to see it)
+         set:(p,t)=>{const near=p>0.8&&Math.hypot(WP.x-gx,WP.z-gz)<160,g=0.62+0.38*Math.sin(t*0.43)*Math.sin(t*0.29+1.3),k=near?ss((p-0.8)/0.2)*g:0,
+             wob=k*(0.045*Math.sin(t*1.25)+0.02*Math.sin(t*2.9)),th=Math.PI-(Math.PI+0.12)*p;
            if(th!==lastTh||Math.abs(wob-lastW)>1e-4){lastTh=th;lastW=wob;bend(th,wob)}
-           const pl=ss((p-0.42)/0.58),mi=1-ss((p-0.3)/0.6);
-           leaves.forEach(L=>{L.pv.quaternion.copy(L.qd).slerp(L.qa,pl);if(near)L.pv.rotateZ(L.sd*0.025*Math.sin(t*1.1+L.sd));L.m.morphTargetInfluences[0]=mi});
+           const pl=ss((p-0.42)/0.58),mi=1-ss((p-0.3)/0.6),lc=ss(p*1.3-0.1);
+           leaves.forEach(L=>{L.pv.quaternion.copy(L.qd).slerp(L.qa,pl);
+             if(k>0){L.pv.rotateX(k*(0.09*Math.sin(t*1.6+L.sd*1.3)+0.03*Math.sin(t*3.7+L.sd)));L.pv.rotateY(k*0.12*Math.sin(t*1.2+L.sd*2.1));L.pv.rotateZ(L.sd*k*0.035*Math.sin(t*1.1+L.sd))}   // (flapping, twisting, swaying)
+             L.m.morphTargetInfluences[0]=mi;L.U.uT.value=t;L.U.uFx.value=k;
+             L.mat.color.copy(LCOL[0]).lerp(LCOL[1],lc);L.mat.emissive.copy(L.mat.color).multiplyScalar(0.25)});   // (a thin leaf lets light through: its shaded side never goes black)
            bud.scale.setScalar(Math.max(0.001,ss((p-0.6)/0.4)));
-           stemM.color.copy(SCOL[0]).lerp(SCOL[1],p);leafM.color.copy(LCOL[0]).lerp(LCOL[1],ss(p*1.3-0.1));leafM.emissive.copy(leafM.color).multiplyScalar(0.25)}};   // (a thin leaf lets light through: its shaded side never goes black)
+           stemM.color.copy(SCOL[0]).lerp(SCOL[1],p)}};
        fx.twin.set(0,0)}
       // (the meadow's own grass and small plants are taken off the patch: it is bare until this grass grows. a bigger plant
       // standing on it stays, with everything that goes with it, such as its core or its shadow)
@@ -7689,6 +8125,7 @@ function towerExtras(Tw,g,H,k,bd,fd,lw,TG){const fx={};
       for(let j=0;j<=14;j++){const u=j/14;pts.push(A.clone().lerp(B,u).add(new THREE.Vector3(0,-0.45*4*u*(1-u),0)))}
       const oc=mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),28,0.035,6,false),matCableOff,0,0,0,g);oc.castShadow=true;
       const L=ROOMS[Tw.r].list,lp=L[L.length-1];if(lp&&lp.cables)lp.cables.push(vc,oc)}}
+  if(Tw.light)fx.light=lighthouseFx(Tw,g,H+0.15,fd,bd);   // (Number Bond Beach's lighthouse and its storm: see lighthouseFx)
   return fx}
 const HR=9;   // the receivers' height: their dishes are about 10 m up, above the trees round the foot of the hill
 {const TG=new THREE.Vector3(),up=new THREE.Vector3(0,1,0),rc=new THREE.Raycaster(),q={},t0=performance.now();
@@ -7728,7 +8165,8 @@ const HR=9;   // the receivers' height: their dishes are about 10 m up, above th
    // only what stands near the line from here to the receiver (seen from above) can be in the way
    {const ex=TG.x-wx,ez=TG.z-wz,l2=ex*ex+ez*ez;NEAR=SPH.filter(e=>{const t=Math.max(0,Math.min(1,((e.c.x-wx)*ex+(e.c.z-wz)*ez)/l2)),dx=e.c.x-wx-ex*t,dz=e.c.z-wz-ez*t;return dx*dx+dz*dz<(e.r+1)*(e.r+1)})}
    const ok=(h,full)=>!blockedBy(wx,gy+h+LY,wz,full);
-   let H=12;if(!ok(H)){let lo=12,hi=42;if(ok(hi)){while(hi-lo>0.75){const m=(lo+hi)/2;if(ok(m))hi=m;else lo=m}}H=Math.ceil(hi)}
+   // (the lighthouse is 11 m to its gallery, its lens in the middle of the lantern above; it is only built taller if its beam needs it)
+   const H0=Tw.light?11+0.8-LY:12;let H=H0;if(!ok(H)){let lo=H0,hi=42;if(ok(hi)){while(hi-lo>0.75){const m=(lo+hi)/2;if(ok(m))hi=m;else lo=m}}H=Math.ceil(hi)}
    while(H<42&&!ok(H,true))H+=1;
    // Match Maker Market's stands inside the clock tower with its lens up in the tower's top (10.8 m), hidden until the top lifts
    if(Tw.id==='match'&&CLOCKT.up){H=CLOCKT.floor+CLOCKT.D*0.75-LY-gy;Tw.bell={up:CLOCKT.up,bell:CLOCKT.bell,D:CLOCKT.D,ph:0,k:0}}   // (its lens halfway up the upper storey once it is all up)
@@ -7745,27 +8183,29 @@ const HR=9;   // the receivers' height: their dishes are about 10 m up, above th
    const k=1+(H-12)/45,g=new THREE.Group();g.position.set(wx,gy,wz);g.userData.world=1;scene.add(g);
    const wu=[Tw.ux*P.c+Tw.uz*P.s,-Tw.ux*P.s+Tw.uz*P.c],body=new THREE.Group();g.add(body);if(Tw.deck){body.userData.deck=Tw.deck;pondDeck(body,Tw.deck,k)}
    const lw=new THREE.Vector3(wx,gy+H+LY,wz),dir=TG.clone().sub(lw),BL=dir.length();dir.normalize();
-   const bh=Math.hypot(dir.x,dir.z)||1,{y0,y1,sh,rAt}=towerBody(Tw.id,body,H,k,[dir.x/bh,dir.z/bh],wu);
-   mesh(new _G.Tor(0.86*k,0.06,8,36),matBrass,0,H+0.07,0,body).rotation.x=Math.PI/2;
-   for(let i=0;i<4;i++){const an=i*Math.PI/2+Math.PI/4;strut(Math.cos(an)*0.74*k,H+0.06,Math.sin(an)*0.74*k,Math.cos(an)*0.42,H+LY-0.1,Math.sin(an)*0.42,0.045,body)}
-   // a focusing ring in front of the lens, square to the beam
-   {const fr=mesh(new _G.Tor(0.44,0.05,8,28),matBrass,dir.x*0.78,H+LY+dir.y*0.78,dir.z*0.78,body);fr.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir)}
+   const bh=Math.hypot(dir.x,dir.z)||1,LB=Tw.light?lighthouseBody(body,H+LY-0.8,wu):null,{y0,y1,sh,rAt}=LB?{y0:LB.y0,y1:LB.y1,sh:LB.y1-LB.y0,rAt:LB.rAt}:towerBody(Tw.id,body,H,k,[dir.x/bh,dir.z/bh],wu);
+   if(!LB){mesh(new _G.Tor(0.86*k,0.06,8,36),matBrass,0,H+0.07,0,body).rotation.x=Math.PI/2;
+    for(let i=0;i<4;i++){const an=i*Math.PI/2+Math.PI/4;strut(Math.cos(an)*0.74*k,H+0.06,Math.sin(an)*0.74*k,Math.cos(an)*0.42,H+LY-0.1,Math.sin(an)*0.42,0.045,body)}
+    // a focusing ring in front of the lens, square to the beam
+    {const fr=mesh(new _G.Tor(0.44,0.05,8,28),matBrass,dir.x*0.78,H+LY+dir.y*0.78,dir.z*0.78,body);fr.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir)}}
+   else{const c=Math.cos(0.5),s=Math.sin(0.5);Tw.lhBox=[wu[0]*c-wu[1]*s,wu[0]*s+wu[1]*c]}   // (the lighthouse's cable box stands on its foot, to one side of the door)
    mergeDeep(body,true);Tw.fx=towerExtras(Tw,g,H,k,[dir.x/bh,dir.z/bh],wu,lw,TG);
    // the lamp rings: one mesh; each ring knows how far up the tower it is (rf), and the shader works out how brightly it glows
-   const n=Math.max(4,Math.round(sh/2.4)),RU={uThr:{value:-1},uLit:{value:0.06},uDim:{value:0.06},uP:{value:0},uPh:{value:0},uW:{value:40}};
-   {const parts=[];for(let i=0;i<n;i++){const y=y0+0.9+(sh-1.7)*i/(n-1),tg=new _G.Tor(rAt(y)+0.04,0.075,8,36);tg.rotateX(Math.PI/2);tg.translate(0,y,0);
+   const n=LB?LB.ringYs.length:Math.max(4,Math.round(sh/2.4)),RU={uThr:{value:-1},uLit:{value:0.06},uDim:{value:0.06},uP:{value:0},uPh:{value:0},uW:{value:40}};
+   {const parts=[];for(let i=0;i<n;i++){const y=LB?LB.ringYs[i]:y0+0.9+(sh-1.7)*i/(n-1),tg=new _G.Tor(rAt(y)+0.04,0.075,8,36);tg.rotateX(Math.PI/2);tg.translate(0,y,0);
       tg.setAttribute('rf',new THREE.Float32BufferAttribute(new Float32Array(tg.attributes.position.count).fill(i/(n-1)),1));parts.push(tg)}
     const rg=mergeGeos(parts),rfs=[];parts.forEach(p=>{for(let j=0;j<p.attributes.rf.count;j++)rfs.push(p.attributes.rf.getX(j))});rg.setAttribute('rf',new THREE.Float32BufferAttribute(rfs,1));
     const rm=lampMat(Tw.col);rm.emissiveIntensity=1;rm.customProgramCacheKey=()=>'towerRings';
     rm.onBeforeCompile=sh=>{Object.assign(sh.uniforms,RU);sh.vertexShader='attribute float rf;varying float vRF;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRF=rf;');
       sh.fragmentShader='uniform float uThr,uLit,uDim,uP,uPh,uW;varying float vRF;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n  {float dp=uPh-vRF;totalEmissiveRadiance*=(vRF<uThr?uLit:uDim)+uP*exp(-dp*dp*uW);}')};
     mesh(rg,rm,0,0,0,g,true)}
-   const lensM=lampMat(Tw.col);lensM.emissiveIntensity=0.08;const lens=mesh(new _G.Sph(0.6,28,20),lensM,0,H+LY,0,g);
+   const lensM=lampMat(Tw.col);lensM.emissiveIntensity=0.08;if(LB)lensM.flatShading=true;const lens=mesh(LB?LB.lensG:new _G.Sph(0.6,28,20),lensM,0,H+LY,0,g);
    // where the cable from the last panel plugs in, with a lamp that lights once it is powered (small: not drawn from afar)
    const foot=new THREE.Group();g.add(foot);
-   const jb=blk(0.38,0.3,0.24,wu[0]*1.2,0.16,wu[1]*1.2,0x2b3a42,foot);jb.rotation.y=Math.atan2(wu[0],wu[1]);
-   const ind=lampMat(0xffd23f);ind.emissiveIntensity=0.05;mesh(new _G.Sph(0.07,12,8),ind,wu[0]*1.06,0.42,wu[1]*1.06,foot,true);
-   CULL.push({o:foot,ms:[...foot.children],off:new THREE.Vector3(wx,gy+0.3,wz),r:0.6,out:false});
+   const fu=LB?Tw.lhBox:wu,fr=LB?2.05:1.2,fy=LB?1.04:0;
+   const jb=blk(0.38,0.3,0.24,fu[0]*fr,fy+0.16,fu[1]*fr,0x2b3a42,foot);jb.rotation.y=Math.atan2(fu[0],fu[1]);
+   const ind=lampMat(0xffd23f);ind.emissiveIntensity=0.05;mesh(new _G.Sph(0.07,12,8),ind,fu[0]*(LB?2.05:1.06),fy+(LB?0.38:0.42),fu[1]*(LB?2.05:1.06),foot,true);
+   CULL.push({o:foot,ms:[...foot.children],off:new THREE.Vector3(wx+fu[0]*fr,gy+fy+0.3,wz+fu[1]*fr),r:0.6,out:false});
    // sparks that circle the lens while it charges (tiny: not drawn from afar either)
    const motes=new THREE.Group();g.add(motes);motes.visible=false;const mm=lampMat(Tw.col);mm.emissiveIntensity=3;const moteArr=[0,1,2].map(()=>mesh(new _G.Sph(0.1,10,8),mm,0,H+LY,0,motes,true));
    CULL.push({o:motes,ms:moteArr.slice(),off:new THREE.Vector3(wx,gy+H+LY,wz),r:0.8,out:false});
@@ -7858,6 +8298,8 @@ animsW.push((t,dt)=>{const sm=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)
   if(fx.bell){const B=fx.bell,bl=B.bell,y=B.D/2*(sm(ct/3.9)+sm((ct-4.6)/3.9));B.up.position.y=y;B.g.position.y=B.gy-B.D+y;
     if(T.st===1){bl.userData.ring=true;B.ph+=dt;bl.rotation.x=0.38*Math.sin(B.ph*Math.PI/2)*Math.min(1,B.ph/1.0);const k=Math.floor(B.ph/2+0.5);if(k!==B.k){B.k=k;if(k>0)towerBell(T)}}
     else{if(bl.userData.ring){bl.userData.ring=false;bl.rotation.x=0}B.ph=0;B.k=0}}
+  if(fx.hall)fx.hall.set(ct,t,dt);
+  if(fx.light)fx.light.set(T,ct,t,dt);
   if(fx.sig){const low=sm(ct/6);   // (silently)
     if(low!==fx.sig.low){fx.sig.low=low;SIGIL.mesh.position.y=SIGIL.y0-fx.sig.drop*low;if(SIGIL.halo)SIGIL.halo.position.y=SIGIL.hy0-fx.sig.drop*low}}
   if(fx.balls){fx.balls.forEach((b,i)=>{const f=sm((ct-b.s0)/3);if(T.st===0)b.ang=b.a0;else b.ang+=dt*b.w*f;const r=1.05+(b.r-1.05)*f,y=0.95+(b.y-0.95)*f+0.05*f*Math.sin(t*1.4+i*1.7);b.m.position.set(Math.cos(b.ang)*r,y,Math.sin(b.ang)*r)})}
@@ -8165,7 +8607,7 @@ refreshWorld();updateHud();camera.position.set(px,EYE,pz);
 paintMayor();
 // things that move get textures that move with them: the gates' leaves, the drawbridge, the towers' moving parts, the
 // bell tower's top, the lift, the rocket and the playground at once; anything else the first time it is seen to move
-{const add=o=>stickTex(o);[gates,ENTR,XGATES,Object.values(SHORTCUTS)].forEach(L=>(L||[]).forEach(g=>g&&g.leaves&&g.leaves.forEach(add)));add(BRIDGE.pv);add(CLOCKT.up);add(TIMESHOUSE.hatch);add(ELEV.cab);add(ROCKET.g);add(PLAY.rg);add(PLAY.seesaw);
+{const add=o=>stickTex(o);[gates,ENTR,XGATES,Object.values(SHORTCUTS)].forEach(L=>(L||[]).forEach(g=>g&&g.leaves&&g.leaves.forEach(add)));add(BRIDGE.pv);add(CLOCKT.up);add(HALL.g);add(TIMESHOUSE.hatch);add(ELEV.cab);add(ROCKET.g);add(PLAY.rg);add(PLAY.seesaw);
  TWL.forEach(T=>{const fx=T.fx||{};if(T.id==='times'||T.id==='match')add(T.g);if(fx.sails)add(fx.sails);if(fx.balls)fx.balls.forEach(b=>add(b.m))});if(SIGIL.mesh)add(SIGIL.mesh);
  const watch=[];scene.updateMatrixWorld(true);scene.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&(Array.isArray(o.material)?o.material.some(worldTri):worldTri(o.material)))watch.push([o,o.matrixWorld.clone()])});
  let tick=0;animsW.push(()=>{if(++tick%15||!watch.length)return;for(let i=watch.length-1;i>=0;i--){const [o,m]=watch[i];if(!o.matrixWorld.equals(m)){stickTex(o);watch.splice(i,1)}}})}
