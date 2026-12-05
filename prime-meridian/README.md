@@ -1,5 +1,7 @@
 # Prime Meridian
 
+> **Retired.** This web version is no longer developed; v43 is its last version. Prime Meridian is being rebuilt as a PC game in Godot 4 and C#: see [docs/rebuild/plan.md](docs/rebuild/plan.md). This code stays here as the reference for the port.
+
 A 3D walking maths puzzle game for the browser, set on a round island. You land by boat on the south coast and solve the four teaching panels of the Welcome Garden. Its gate then opens onto a ring of nine places around Meridian Hill, and from there you can play them in any order.
 
 Each place teaches one rule with 8 line-drawing panels, from very easy to hard. If one place is too tricky, walk to another; your progress in each is kept.
